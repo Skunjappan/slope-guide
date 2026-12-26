@@ -312,10 +312,10 @@ async function load(id,first){
   }catch(e){console.error(e);if(no==loadNo){w.hidden=false;w.innerHTML='The mountain did not load. <button class="pri" id="again">Try again</button>';$('again').onclick=()=>load(id,first)}}}
 
 /* ---------- offline: save the mountain you open, and say so only once it is really there ---------- */
-async function keep(id){const el=$('offl');el.textContent='';if(!self.caches||!navigator.serviceWorker)return;
-  try{await navigator.serviceWorker.ready;const c=await caches.open('sg-data');for(const x of['json','jpg']){const u=new URL(`data/${id}.${x}`,location).href;if(!await c.match(u))await c.add(u)}
-    if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});if(S.id==id)el.textContent='Saved for use without signal.'}catch{if(S.id==id)el.textContent='Not saved for offline use yet.'}}
-if(navigator.serviceWorker)navigator.serviceWorker.register('sw.js').catch(()=>{});
+const worker=navigator.serviceWorker?navigator.serviceWorker.register('sw.js'):Promise.reject();worker.catch(()=>{});
+async function keep(id){const el=$('offl');el.textContent='Saving for offline use.';
+  try{await worker;await navigator.serviceWorker.ready;const c=await caches.open('sg-data');for(const x of['json','jpg']){const u=new URL(`data/${id}.${x}`,location).href;if(!await c.match(u))await c.add(u)}
+    if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});if(S.id==id)el.textContent='Saved for use without signal.'}catch{if(S.id==id)el.textContent='Not saved, so this needs signal.'}}
 
 /* ---------- wiring ---------- */
 $('mtn').onclick=mountains;$('day').onclick=()=>M&&day();$('from').onclick=()=>M&&pick('from');$('to').onclick=()=>M&&pick('to');$('cls').onclick=()=>M&&closures();
