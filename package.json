@@ -3,7 +3,8 @@
   "private": true,
   "scripts": {
     "start": "npx --yes http-server docs -p 8080 -c-1",
-    "test": "node tests/connectivity.js && node tests/routes.js",
+    "stamp": "node tests/stamp.js --write",
+    "test": "node tests/stamp.js && node tests/connectivity.js && node tests/routes.js",
     "test:gps": "node tests/gps.js docs"
   },
   "devDependencies": { "puppeteer-core": "^24.0.0" }

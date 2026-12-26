@@ -8,6 +8,8 @@ Goal: on any Ikon Pass mountain, open a 3D model, know where the skier is (GPS o
   - `index.html`: markup and styles
   - `router.js`: route finding, no page code, also loads in Node
   - `app.js`: 3D map, search, guide, GPS, closures, GPX stats
+  - `sw.js`: offline copy. Run `npm run stamp` after any change in `docs/` outside `data/`, or phones keep the old version; `npm test` checks this
+  - `vendor/`: three.js r128, MapControls and the Overpass font, kept locally for offline use
   - `data/<id>.json` and `.jpg`: one mountain each
 - `pipeline/`: `fetch.sh` downloads sources, `build.py` writes `docs/data/`, `status_dv.py` holds Deer Valley ratings and closures
 - `tests/`: `connectivity.js` (can every lift reach every lift), `routes.js` (prints real routes to eyeball), `gps.js` (fake skier in Chrome)
@@ -33,15 +35,14 @@ Dijkstra over edges, not nodes, so changing trail costs 40 s and routes have few
 
 - Closures are fixed at Dec 26, 2026, 7:54 am. "Upper", "Mid" and "Lower" status is split by elevation, which is approximate. Only Deer Valley has any
 - Not mapped at Deer Valley: Ottobahn, Four Ply, Gumby Glade, DT's Trees, Son of Rattler, Short Line, Pirate King, Deertrail
-- The page only works with a connection for the first load
-- `claude-share` and `window.claude` bits are leftovers from the artifact and do nothing elsewhere
+- Offline works only after a mountain has been opened once with signal and the footer says it is saved. iPhones may clear it after a while unused
 
 ## Next, in order
 
 1. GitHub Pages, then try GPS on a real phone
-2. Offline use (service worker, local copies of three.js and the font) and keep the screen awake during Guide me
+2. Try offline use and the screen staying awake on a real phone (built, only tested in a desktop browser)
 3. Closures that refresh themselves. The report page shows status as icons. Check its terms first, or ask the resort for a feed. Always show the report's time
-4. GPS polish: snap to the current run or lift, ignore poor accuracy, voice directions
+4. GPS polish: snap the dot to the current run or lift, voice directions (fixes worse than 60 m are already ignored)
 5. Slopes: it has GPX export; no public live feed was found, so look into Apple Health or Strava for a smoother import
 6. More Ikon mountains, reviewed one at a time
 

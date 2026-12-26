@@ -138,7 +138,9 @@ function xyOf(p,end){if(p.k=='xy')return p.xy;if(p.k=='place'){const q=place(p.v
 const shutDest=p=>p.k=='lift'?opt.liftClosed(M.lifts.findIndex(l=>l.n==p.v))&&p.part!='top':p.k=='run'?R.names.get(p.v).every(opt.runClosed):false;
 
 /* ---------- plan ---------- */
-function setFrom(p){S.from=p;const g=S.guide>=0;S.guide=-1;plan(1);if(g&&steps.length)guide(0)}
+function setFrom(p){S.from=p;const g=S.guide>=0;S.guide=-1;plan(1);resume(g)}
+// carry on guiding after a new plan, unless the only way is through something closed: then show the plan and its warning
+function resume(g){if(g&&steps.length&&!route.blocked)guide(0)}
 function plan(move){
   route=null;steps=[];
   if(S.from&&S.to){route=R.route(new Map(nodesOf(S.from)),new Set(nodesOf(S.to,1)),opt);if(route)steps=R.steps(route.path)}
@@ -153,27 +155,42 @@ const act=(s,i)=>s.k=='lift'?`Ride ${s.name}`:s.k=='link'?'Cut across':i&&steps[
 const off=(s,i)=>i&&steps[i-1].k=='lift'&&s.k!='lift'?({straight:'Go straight off the lift',left:'Left off the lift',right:'Right off the lift','keep left':'Bear left off the lift','keep right':'Bear right off the lift','hard left':'Double back left off the lift','hard right':'Double back right off the lift'}[s.dir]):'';
 const meta=(s,i)=>s.k=='lift'?`${ft(s.dz).toLocaleString()} ft up, ${mins(s.t)}`:[off(s,i),`${dist(s.l)}, head${i?'ing':''} ${s.way}`].filter(Boolean).join('. ')+(s.dz<-15?`, ${ft(s.dz).toLocaleString()} ft down`:'')+(s.u?'. Not listed in the resort report, so check it is open':'');
 const LVN={1:'green',2:'blue',3:'double blue',4:'black',5:'double black'};
+function warn(hard){
+  let note='';if(shutDest(S.to))note=`${S.to.n} is marked closed. `;
+  if(route.blocked)note+=`There is no open way there right now. This route needs ${route.blocked.join(', ')}, marked closed.`;
+  else if(route.need)note+=`You can't get there on ${S.max==1?'green trails only':LVN[S.max]+' trails or easier'}. This route includes ${LVN[hard]}.`;
+  return note}
+// how far to believe the closures behind this route
+const fromToday=()=>!!M.status&&new Date(M.status).toDateString()==new Date().toDateString();
+const trust=()=>!M.status?`No closures are loaded for ${M.name} and its routes have not been checked. Look at the trail map and signs before you follow this.`:fromToday()?'':`Closures are from ${new Date(M.status).toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'})}, not today. Check the resort report and signs before you follow this.`;
 function drawResult(){
   const el=$('res');$('plan').hidden=S.guide>=0;$('guide').hidden=S.guide<0;
   if(!S.from||!S.to){el.innerHTML='';return}
   if(!route){el.innerHTML=`<p class="note">No mapped way from ${esc(S.from.n)} to ${esc(S.to.n)}. It may be hike-to terrain, or a link is missing from the map. Try a lift near it.</p>`;return}
   if(!steps.length){el.innerHTML='<p class="note">You are already there.</p>';return}
   const T=steps.reduce((a,s)=>a+s.t,0),D=steps.reduce((a,s)=>a+(s.k=='lift'?0:s.l),0),nl=steps.filter(s=>s.k=='lift').length,hard=Math.max(0,...steps.map(s=>s.d));
-  let note='';if(shutDest(S.to))note=`${S.to.n} is marked closed. `;
-  if(route.blocked)note+=`There is no open way there right now. This route needs ${route.blocked.join(', ')}, marked closed.`;
-  else if(route.need)note+=`You can't get there on ${S.max==1?'green trails only':LVN[S.max]+' trails or easier'}. This route includes ${LVN[hard]}.`;
-  el.innerHTML=(note?`<p class="note">${esc(note)}</p>`:'')+`<div id="sum"><div><strong>${mins(T).replace('about ','')}</strong><span>${nl} lift${nl==1?'':'s'}, ${dist(D)} of skiing${hard?', hardest is '+LVN[hard]:''}</span></div>${route.blocked?'':'<button class="pri" id="go">Guide me</button>'}</div><ol>`+
+  const note=warn(hard),old=trust();
+  el.innerHTML=(note?`<p class="note">${esc(note)}</p>`:'')+(old?`<p class="note">${esc(old)}</p>`:'')+`<div id="sum"><div><strong>${mins(T).replace('about ','')}</strong><span>${nl} lift${nl==1?'':'s'}, ${dist(D)} of skiing${hard?', hardest is '+LVN[hard]:''}</span></div>${route.blocked?'':'<button class="pri" id="go">Guide me</button>'}</div><ol>`+
     steps.map((s,i)=>`<li><button class="st" data-i="${i}">${sign(s.k,s.d)}<span><b>${esc(act(s,i))}</b><small>${esc(meta(s,i))}</small></span></button></li>`).join('')+'</ol>';
   if($('go'))$('go').onclick=()=>guide(0);el.querySelectorAll('.st').forEach(b=>b.onclick=()=>{frame(steps[b.dataset.i].nodes,1.5)})}
 function guide(i){
-  S.guide=i;save();const el=$('guide');$('plan').hidden=i>=0;el.hidden=i<0;drawRoute();if(i<0){frame(steps.flatMap(s=>s.nodes));return}
+  S.guide=i;save();awake();const el=$('guide');$('plan').hidden=i>=0;el.hidden=i<0;drawRoute();if(i<0){frame(steps.flatMap(s=>s.nodes));return}
   const s=steps[i],n=steps[i+1];frame(s.nodes,1.45);$('side').scrollTop=0;
-  el.innerHTML=`<div class="big">${sign(s.k,s.d)}<div><h2>${esc(act(s,i))}</h2><p>${esc(meta(s,i))}</p></div></div><p class="nx">${n?'Then: '+esc(act(n,i+1)):'Then you are at '+esc(S.to.n)+'.'}</p>
+  const w=warn(Math.max(0,...steps.map(s=>s.d)))||trust();
+  el.innerHTML=(w?`<p class="note" style="margin:0 0 10px">${esc(w)}</p>`:'')+`<div class="big">${sign(s.k,s.d)}<div><h2>${esc(act(s,i))}</h2><p>${esc(meta(s,i))}</p></div></div><p class="nx">${n?'Then: '+esc(act(n,i+1)):'Then you are at '+esc(S.to.n)+'.'}</p>
   <div class="row"><button class="sec" id="gb">${i?'Back':'End'}</button><button class="pri" id="gn">${n?'Next step':'Finish'}</button></div>
   <div class="row"><button class="sec" id="gl2">I'm lost</button><button class="sec" id="gc">${s.k=='link'?'All steps':"It's closed"}</button>${i?'<button class="sec" id="ge">All steps</button>':''}</div>`;
   $('gb').onclick=()=>guide(i-1);$('gn').onclick=()=>guide(n?i+1:-1);$('gl2').onclick=()=>pick('from');if($('ge'))$('ge').onclick=()=>guide(-1);
   $('gc').onclick=()=>{if(s.k=='link')return guide(-1);const v=S.over[S.id]=S.over[S.id]||{};if(s.k=='lift')v['l:'+s.name]=true;else for(const i of s.runs||[])if(M.runs[i].n==s.name)v['p:'+i]=true;drawRuns();
-    const a=M.nodes[s.nodes[0]];S.from={k:'xy',n:describe(a[0],a[1]).n,xy:[a[0],a[1]]};S.guide=-1;plan(1);if(steps.length&&!route.blocked)guide(0)}}
+    const a=M.nodes[s.nodes[0]];S.from={k:'xy',n:describe(a[0],a[1]).n,xy:[a[0],a[1]]};S.guide=-1;plan(1);resume(1)}}
+
+/* ---------- keep the screen on while guiding ---------- */
+let lock=null;
+async function awake(){const want=S.guide>=0&&document.visibilityState=='visible';
+  if(!want){const l=lock;lock=null;if(l)l.release().catch(()=>{});return}
+  if(lock||!navigator.wakeLock)return;lock={release:async()=>{}};
+  try{const l=await navigator.wakeLock.request('screen');if(S.guide<0){lock=null;l.release();return}lock=l;l.addEventListener('release',()=>{if(lock==l)lock=null})}catch{lock=null}} // refused in low power mode
+document.addEventListener('visibilitychange',awake);
 
 /* ---------- search ---------- */
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f'’.]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
@@ -217,15 +234,20 @@ function pick(w){
 
 /* ---------- live GPS, only where the browser hands a position to this page ---------- */
 let gpsNo=false;const canGps=()=>!gpsNo&&'geolocation'in navigator&&self===top;
+// metres from a point to a step, measured to the line between its nodes: a lift is one line half a mile long
+function offBy(s,[x,y]){let b=1e9;for(let i=0;i<s.nodes.length;i++){const p=M.nodes[s.nodes[i]],q=M.nodes[s.nodes[Math.max(0,i-1)]],dx=p[0]-q[0],dy=p[1]-q[1],l=dx*dx+dy*dy,t=l?Math.max(0,Math.min(1,((x-q[0])*dx+(y-q[1])*dy)/l)):0;b=Math.min(b,Math.hypot(q[0]+dx*t-x,q[1]+dy*t-y))}return b}
 function stopGps(){if(gps){navigator.geolocation.clearWatch(gps.id);gps=null}}
 function startGps(){
   stopGps();$('hint').textContent='Finding you';$('hint').hidden=false;gps={last:0};
-  gps.id=navigator.geolocation.watchPosition(p=>{const xy=toXY(p.coords.latitude,p.coords.longitude);if(!inside(xy)){$('hint').textContent=`You are not on ${M.name} right now.`;stopGps();return}
+  gps.id=navigator.geolocation.watchPosition(p=>{if(p.coords.accuracy>60){$('hint').textContent=`GPS is rough here, within ${ft(p.coords.accuracy)} ft. Waiting for better, or tap where you are.`;$('hint').hidden=false;return}
+    const xy=toXY(p.coords.latitude,p.coords.longitude);if(!inside(xy)){$('hint').textContent=`You are not on ${M.name} right now.`;stopGps();return}
     $('hint').hidden=true;S.from={k:'xy',n:describe(...xy).n,xy};
     // on the route: move to the step underfoot. Off it for real: plan again from here.
-    let b=1e9,k=0;steps.forEach((s,i)=>{if(i<Math.max(0,S.guide))return;s.nodes.forEach(n=>{const d=Math.hypot(M.nodes[n][0]-xy[0],M.nodes[n][1]-xy[1]);if(d<b-15){b=d;k=i}})});
-    const onLift=steps[S.guide]&&steps[S.guide].k=='lift';
-    if(!steps.length||b>90&&!onLift&&Date.now()-gps.last>8000){gps.last=Date.now();const g=S.guide>=0;S.guide=-1;plan(!g);if(g&&steps.length)guide(0)}else if(S.guide>=0&&k!=S.guide&&b<60)guide(k);else{$('from').lastElementChild.textContent=S.from.n;dirty=1}
+    // Look at this step and the next two first, so a later trail passing close by does not skip ahead.
+    const g0=Math.max(0,S.guide);let b=1e9,k=g0;const scan=(a,z)=>{for(let i=a;i<z&&i<steps.length;i++){const d=offBy(steps[i],xy);if(d<b-15){b=d;k=i}}};scan(g0,g0+3);if(b>90)scan(g0+3,1e9);
+    if(S.guide>=0&&S.guide==steps.length-1&&steps.length){const e=M.nodes[steps[S.guide].nodes.at(-1)];if(Math.hypot(e[0]-xy[0],e[1]-xy[1])<35){const n=S.to.n;stopGps();guide(-1);$('hint').textContent=`You are at ${n}.`;$('hint').hidden=false;return}}
+    gps.off=b>90?(gps.off||0)+1:0; // one stray fix is not a wrong turn
+    if(!steps.length||gps.off>1&&Date.now()-gps.last>8000){gps.last=Date.now();const g=S.guide>=0;S.guide=-1;plan(!g);resume(g)}else if(S.guide>=0&&k!=S.guide&&b<60)guide(k);else{$('from').lastElementChild.textContent=S.from.n;dirty=1}
   },e=>{ // a lost fix is normal in trees and on lifts, so keep watching; only a refusal ends it
     if(e.code==1){stopGps();gpsNo=true;$('hint').textContent='Location is turned off for this page. Tap where you are, or search a trail sign.'}else $('hint').textContent='GPS signal lost. Still looking.';
     $('hint').hidden=false},{enableHighAccuracy:true,maximumAge:3000,timeout:20000})}
@@ -282,12 +304,18 @@ async function load(id,first){
     if(!first||S.id!=id){S.from=S.to=null;S.guide=-1}S.id=id;
     if(!valid(S.from))S.from=null;if(!valid(S.to))S.to=null;
     if(first&&!S.from&&!S.to&&START[id])[S.from,S.to]=START[id].map(n=>place(n)&&{k:'place',v:n,n});
-    const day0=m.status&&new Date(m.status),same=day0&&day0.toDateString()==new Date().toDateString();
+    const day0=m.status&&new Date(m.status),same=fromToday();
     $('stat').innerHTML=m.status?`${same?'Closures are from this morning\'s':'<b>Closures are old:</b> from the '+day0.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})}${same?'':' '}${same?' 7:54 am':'7:54 am'} <a href="https://report.mtnfeed.com/deervalley.html" target="_blank" rel="noopener">Deer Valley report</a>.`:'No closures loaded here, so every lift and trail counts as open.';
     buildWorld(tex);w.hidden=true;const gi=S.guide;S.guide=-1;ren.setSize(mapEl.clientWidth,mapEl.clientHeight,false);
     const k=calm;whole();if(fly){cam.position.copy(fly.p1);ctl.target.copy(fly.q1);fly=null;ctl.update()}
-    plan(1);drawTrack();if(gi>=0&&gi<steps.length)guide(gi)
+    keep(id);plan(1);drawTrack();if(gi>=0&&gi<steps.length&&!route.blocked)guide(gi)
   }catch(e){console.error(e);if(no==loadNo){w.hidden=false;w.innerHTML='The mountain did not load. <button class="pri" id="again">Try again</button>';$('again').onclick=()=>load(id,first)}}}
+
+/* ---------- offline: save the mountain you open, and say so only once it is really there ---------- */
+async function keep(id){const el=$('offl');el.textContent='';if(!self.caches||!navigator.serviceWorker)return;
+  try{await navigator.serviceWorker.ready;const c=await caches.open('sg-data');for(const x of['json','jpg']){const u=new URL(`data/${id}.${x}`,location).href;if(!await c.match(u))await c.add(u)}
+    if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});if(S.id==id)el.textContent='Saved for use without signal.'}catch{if(S.id==id)el.textContent='Not saved for offline use yet.'}}
+if(navigator.serviceWorker)navigator.serviceWorker.register('sw.js').catch(()=>{});
 
 /* ---------- wiring ---------- */
 $('mtn').onclick=mountains;$('day').onclick=()=>M&&day();$('from').onclick=()=>M&&pick('from');$('to').onclick=()=>M&&pick('to');$('cls').onclick=()=>M&&closures();
@@ -295,9 +323,9 @@ $('swap').onclick=()=>{[S.from,S.to]=[S.to,S.from];plan(1)};
 $('lvl').onclick=e=>{const b=e.target.closest('button');if(b){S.max=+b.dataset.v;plan(1)}};$('mode').onclick=e=>{const b=e.target.closest('button');if(b){S.mode=b.dataset.v;plan(1)}};
 $('all').onclick=()=>M&&whole();$('tilt').onclick=()=>{if(!M)return;const t=$('tilt');t.textContent=t.textContent=='2D'?'3D':'2D';steps.length?frame((S.guide>=0?[steps[S.guide]]:steps).flatMap(s=>s.nodes)):whole()};
 const zoom=k=>{const d=cam.position.clone().sub(ctl.target).multiplyScalar(k);if(d.length()>350&&d.length()<22000)flyTo(ctl.target.clone(),ctl.target.clone().add(d))};$('zin').onclick=()=>zoom(.6);$('zout').onclick=()=>zoom(1.6);
-const start=d=>{Object.assign(S,d&&d.id?d:store.get()||{});if(!MTNS.some(m=>m[0]==S.id))S.id='deer-valley';
+const start=()=>{Object.assign(S,store.get()||{});if(!MTNS.some(m=>m[0]==S.id))S.id='deer-valley';
   if(!self.THREE||!THREE.MapControls){$('wait').textContent='The 3D part did not load. Check your signal and reload.';return}
-  try{boot3d()}catch{$('wait').textContent='This browser cannot draw the 3D map.';return}load(S.id,1);if(document.fonts)document.fonts.ready.then(()=>{dirty=1});window.claude?.hot?.snapshot?.(()=>S)};
-if(window.claude?.hot?.ready)window.claude.hot.ready(start);else start(window.claude?.hot?.data);
+  try{boot3d()}catch{$('wait').textContent='This browser cannot draw the 3D map.';return}load(S.id,1);if(document.fonts)document.fonts.ready.then(()=>{dirty=1})};
+start();
 self.__sg={S,get M(){return M},get steps(){return steps},get route(){return route},coords,toXY,analyse,readGpx,describe};
 }

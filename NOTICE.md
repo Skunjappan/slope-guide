@@ -6,4 +6,4 @@
 - Terrain and features came prepacked from github.com/drewkeriazes-personal/MapPacker-SnowboardAnywhere. That repository shows no license file. Ask its owner, or rebuild from USGS and OpenStreetMap directly, before making this a public or paid product.
 - Deer Valley trail ids: github.com/izzywolfai/izzy-trail-data (ODbL 1.0).
 - Deer Valley open and closed status: transcribed by hand from report.mtnfeed.com/deervalley.html.
-- three.js r128 and its MapControls (MIT), loaded from a CDN.
+- three.js r128 and its MapControls (MIT) and the Overpass font (SIL Open Font License), copied into `docs/vendor/` with their licenses.

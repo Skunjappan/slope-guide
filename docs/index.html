@@ -1,10 +1,14 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Slope guide</title>
-<meta name="claude:search" content="A 3D ski mountain map with turn-by-turn directions. Pick a resort, say or tap where you are, type where you want to go, and it gives the trails and lifts to take, avoiding closed ones and anything too steep. Shows real terrain, runs and lifts for ten resorts, and reads a GPX ski day for stats. A trail map, slope GPS and route planner for skiers.">
+<meta name="description" content="A 3D ski mountain map with turn-by-turn directions. Pick a resort, say or tap where you are, type where you want to go, and it gives the trails and lifts to take, avoiding closed ones and anything too steep. Shows real terrain, runs and lifts for ten resorts, and reads a GPX ski day for stats. A trail map, slope GPS and route planner for skiers.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><meta name="theme-color" content="#12413c">
 <style>
+@font-face{font-family:Overpass;font-weight:400;font-display:swap;src:url(vendor/overpass-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:Overpass;font-weight:600;font-display:swap;src:url(vendor/overpass-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:Overpass;font-weight:800;font-display:swap;src:url(vendor/overpass-latin-800-normal.woff2) format('woff2')}
+
 :root{color-scheme:light dark;--bg:light-dark(#fff,#10211f);--ink:light-dark(#10211f,#f1f6f4);--soft:light-dark(#52625f,#a9bab6);--line:light-dark(#d5dedb,#2d4541);--fill:light-dark(#edf2f0,#1b322e);--top:#12413c;--go:light-dark(#d10f58,#ff5c97);--ongo:light-dark(#fff,#2b0011);--g:light-dark(#1a8f45,#3fca70);--b:light-dark(#1668d6,#6aa8ff);--k:light-dark(#14181d,#fff)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}html,body{height:100%}
@@ -20,9 +24,8 @@ header{background:var(--top);color:#fff;display:flex;align-items:center;gap:8px;
 header h1{font-size:20px;font-weight:800;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #mtn{display:flex;align-items:center;gap:8px;text-align:left;flex:1;padding:0}#mtn small{font-size:13px;opacity:.85;white-space:nowrap}
 #mtn svg{flex:none}#day{padding:0 14px;background:#ffffff22;font-weight:600}
-claude-share{--claude-color:#fff;--claude-background:#ffffff22}
 </style>
-<header><button id="mtn" aria-haspopup="dialog"><h1 id="mname">Deer Valley</h1><svg width="12" height="8"><path d="M1 1l5 5 5-5" fill="none" stroke="#fff" stroke-width="2"/></svg></button><button id="day">My ski day</button><claude-share></claude-share></header>
+<header><button id="mtn" aria-haspopup="dialog"><h1 id="mname">Deer Valley</h1><svg width="12" height="8"><path d="M1 1l5 5 5-5" fill="none" stroke="#fff" stroke-width="2"/></svg></button><button id="day">My ski day</button></header>
 
 <style>
 #map{position:relative;overflow:hidden;background:linear-gradient(#8fbbe0,#dcebf5);touch-action:none}
@@ -58,7 +61,7 @@ ol{list-style:none;margin:8px 0 0;padding:0}li button.st{display:grid;grid-templ
 <div class="row"><div class="seg" id="lvl" role="group" aria-label="Hardest trail you want"></div></div>
 <div class="row"><div class="seg" id="mode" role="group" aria-label="Route style"><button data-v="fast">Fastest</button><button data-v="easy">Gentlest</button></div></div>
 <div id="res" aria-live="polite"></div>
-<p class="foot"><span id="stat"></span> <button id="cls">Change what's closed</button><br>Planning help only. Signs, ropes and ski patrol always win. Times leave out lift lines. Map data © OpenStreetMap contributors (ODbL); terrain from USGS 3DEP and Mapterhorn.</p>
+<p class="foot"><span id="stat"></span> <span id="offl"></span> <button id="cls">Change what's closed</button><br>Planning help only. Signs, ropes and ski patrol always win. Times leave out lift lines. Map data © OpenStreetMap contributors (ODbL); terrain from USGS 3DEP and Mapterhorn.</p>
 </div><div id="guide" hidden></div></section>
 
 <style>
@@ -74,8 +77,8 @@ label.file{display:flex;align-items:center;justify-content:center;min-height:50p
 </style>
 <dialog id="dlg" aria-labelledby="dt"><div><div class="hd"><h2 id="dt"></h2><button class="sec" id="dx">Close</button></div><input id="q" type="search" autocomplete="off" autocapitalize="off" enterkeyhint="go" aria-label="Search"><div class="body" id="db"></div></div></dialog>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="vendor/three.min.js"></script>
+<script src="vendor/OrbitControls.js"></script>
 <script src="router.js"></script>
 <script src="app.js"></script>
 </body></html>
