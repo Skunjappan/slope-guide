@@ -1,0 +1,48 @@
+# Slope guide: handoff
+
+Goal: on any Ikon Pass mountain, open a 3D model, know where the skier is (GPS or input), type a destination, and get exact directions by trail and lift. Deer Valley first. The first version ran as a Claude artifact, which blocks location. It moves to GitHub Pages so live GPS works.
+
+## Layout
+
+- `docs/` is the whole site, plain files with no bundler
+  - `index.html`: markup and styles
+  - `router.js`: route finding, no page code, also loads in Node
+  - `app.js`: 3D map, search, guide, GPS, closures, GPX stats
+  - `data/<id>.json` and `.jpg`: one mountain each
+- `pipeline/`: `fetch.sh` downloads sources, `build.py` writes `docs/data/`, `status_dv.py` holds Deer Valley ratings and closures
+- `tests/`: `connectivity.js` (can every lift reach every lift), `routes.js` (prints real routes to eyeball), `gps.js` (fake skier in Chrome)
+
+Rebuild one mountain: `pip install -r pipeline/requirements.txt && sh pipeline/fetch.sh && python3 pipeline/build.py deer-valley`
+
+## Data format
+
+Local metres, x east, y north, from `utm: [zone, easting, northing]`. `nodes` [x,y,z]. `runs` {n name, d difficulty 1 green, 2 blue, 3 double blue, 4 black, 5 double black, g groomed, p node list going downhill, c closed, u not in the resort report}. `lifts` {n, t type, p [bottom, top], c closed}. `links` [from, to] short skates between runs and lifts. `places` {n, x, y, p nodes}. `grid` is a height grid, base64 uint16, tenths of a metre above z0, first row south.
+
+## How routing works
+
+Dijkstra over edges, not nodes, so changing trail costs 40 s and routes have fewer turns. A lift ride costs 240 s extra for the line. Displayed times leave lines out. If nothing open works, it raises the difficulty, then allows closed runs at a heavy penalty and says which ones.
+
+## Tested
+
+- Deer Valley: all 1,122 lift-to-lift pairs connect with everything open; routes to every place read through
+- GPS: simulated positions only (follows steps, reroutes when off route). Never tried on snow
+- GPX: tested with a made-up track, not a real Slopes export
+- The nine other mountains load, but routes were not reviewed. Known gaps: Crystal (65 of 139 trails unreachable), Snowbird (53 of 205), some lifts at Big Sky, Copper, Snowmass and Steamboat
+
+## Known limits
+
+- Closures are fixed at Dec 26, 2026, 7:54 am. "Upper", "Mid" and "Lower" status is split by elevation, which is approximate. Only Deer Valley has any
+- Not mapped at Deer Valley: Ottobahn, Four Ply, Gumby Glade, DT's Trees, Son of Rattler, Short Line, Pirate King, Deertrail
+- The page only works with a connection for the first load
+- `claude-share` and `window.claude` bits are leftovers from the artifact and do nothing elsewhere
+
+## Next, in order
+
+1. GitHub Pages, then try GPS on a real phone
+2. Offline use (service worker, local copies of three.js and the font) and keep the screen awake during Guide me
+3. Closures that refresh themselves. The report page shows status as icons. Check its terms first, or ask the resort for a feed. Always show the report's time
+4. GPS polish: snap to the current run or lift, ignore poor accuracy, voice directions
+5. Slopes: it has GPX export; no public live feed was found, so look into Apple Health or Strava for a smoother import
+6. More Ikon mountains, reviewed one at a time
+
+Never show a route through a closed trail without saying so. Keep the line that signs, ropes and patrol win.

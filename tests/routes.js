@@ -1,0 +1,16 @@
+const R=require('../docs/router.js'),m=JSON.parse(require('fs').readFileSync(__dirname+'/../docs/data/deer-valley.json')),r=new R(m);
+const o={max:2,mode:'fast',runClosed:i=>m.runs[i].c,liftClosed:i=>m.lifts[i].c};
+const P=n=>m.places.find(p=>p.n==n).p,LT=n=>[m.lifts.find(l=>l.n==n).p[1]],LB=n=>[m.lifts.find(l=>l.n==n).p[0]];
+const go=(t,a,b,q={})=>{const x=r.route(new Map(a.map(n=>[n,0])),new Set(b),{...o,...q});console.log('\n##',t,x?`ok ${x.ok} need ${x.need||''} blocked ${x.blocked||''}`:'NONE');if(x)r.steps(x.path).forEach(s=>console.log('  ',(s.dir||'').padEnd(11),s.k,s.name||'(link)',s.d,Math.round(s.l*3.281)+'ft',Math.round(s.dz*3.281),Math.round(s.t/60*10)/10+'min'))};
+go('Snow Park->Silver Lake Lodge',P('Snow Park base'),P('Silver Lake Lodge'));
+go('same easy',P('Snow Park base'),P('Silver Lake Lodge'),{mode:'easy',max:1});
+go('Silver Lake->East Village',P('Silver Lake Lodge'),P('East Village base'));
+go('Silver Lake->East Village green',P('Silver Lake Lodge'),P('East Village base'),{max:1});
+go('East Village->Snow Park',P('East Village base'),P('Snow Park base'));
+go('Empire top->Snow Park',LT('Empire Express'),P('Snow Park base'));
+go('Bald top->Montage',LT('Sterling Express'),P('Montage Deer Valley'));
+go('->Lady Morgan (closed)',P('Silver Lake Lodge'),LB('Lady Morgan Express'));
+go('->Stein',P('Silver Lake Lodge'),r.trailNodes("Stein's Way",'top'),{max:4});
+go('->Orion trail',P('Silver Lake Lodge'),r.trailNodes('Orion','top'),{max:4});
+go('Vulcan bottom->Silver Lake',LB('Vulcan Express'),P('Silver Lake Lodge'));
+go('->Mayflower',P('Silver Lake Lodge'),LB('Mayflower'));

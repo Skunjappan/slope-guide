@@ -1,0 +1,303 @@
+{
+const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+// lat, lon only used to spot which mountain a recording or position belongs to
+const MTNS=[['deer-valley','Deer Valley','Utah',40.612,-111.482],['snowbird','Snowbird','Utah',40.569,-111.65],['snowmass','Snowmass','Colorado',39.186,-106.95],['copper','Copper Mountain','Colorado',39.485,-106.16],['steamboat','Steamboat','Colorado',40.455,-106.77],['jackson-hole','Jackson Hole','Wyoming',43.59,-110.85],['big-sky','Big Sky','Montana',45.284,-111.41],['crystal','Crystal Mountain','Washington',46.93,-121.49],['killington','Killington and Pico','Vermont',43.62,-72.8],['tremblant','Tremblant','Quebec',46.21,-74.58]];
+const START={'deer-valley':['Silver Lake Lodge','East Village base']};
+const LV=['','Green','Blue','Double blue','Black','Double black'],COL=['#1a8f45','#1a8f45','#1668d6','#1668d6','#14181d','#14181d'];
+const S={id:'deer-valley',from:null,to:null,max:2,mode:'fast',over:{},guide:-1};   // over: {mountain:{name:true|false}} closures the person changed
+let M,R,route,steps=[],track=null,picking=null,gps=null,loadNo=0;
+const store={get(){try{return JSON.parse(localStorage.getItem('slope-guide')||'null')}catch{return null}},set(v){try{localStorage.setItem('slope-guide',JSON.stringify(v))}catch{}}};
+const save=()=>store.set(S);
+const ft=m=>Math.round(Math.abs(m)*3.281/10)*10,dist=m=>{const f=m*3.281;return f<1000?Math.round(f/50)*50+' ft':(f/5280).toFixed(1)+' mi'},mins=s=>s<60?'under 1 min':'about '+Math.round(s/60)+' min';
+// trail signs, drawn like the ones on the hill
+const sign=(k,d)=>{const w=(b)=>`<svg class="sg" viewBox="0 0 30 30" aria-hidden="true">${b}</svg>`;
+  if(k=='lift')return w('<rect x="1" y="1" width="28" height="28" rx="6" fill="#c62f1f"/><path d="M6 8l18-3M15 6.5V13M9 13h12v6H9zM9 19v4h12" fill="none" stroke="#fff" stroke-width="2.2"/>');
+  if(k=='place')return w('<rect x="1" y="1" width="28" height="28" rx="6" fill="#12413c"/><path d="M6 15l9-8 9 8M9 14v9h12v-9" fill="none" stroke="#fff" stroke-width="2.4"/>');
+  if(k=='link'||!d)return w('<circle cx="6" cy="15" r="2.5" fill="currentColor"/><circle cx="15" cy="15" r="2.5" fill="currentColor"/><circle cx="24" cy="15" r="2.5" fill="currentColor"/>');
+  if(d==1)return w('<circle cx="15" cy="15" r="12" fill="var(--g)"/>');if(d==2)return w('<rect x="4" y="4" width="22" height="22" fill="var(--b)"/>');
+  if(d==3)return w('<path d="M2 9h12v12H2zM16 9h12v12H16z" fill="var(--b)"/>');if(d==4)return w('<path d="M15 2l10 13-10 13L5 15z" fill="var(--k)"/>');
+  return w('<path d="M8 5l7 10-7 10-7-10zM22 5l7 10-7 10-7-10z" fill="var(--k)"/>')};
+
+/* ---------- map ---------- */
+const mapEl=$('map'),gl=$('gl'),lab=$('lab'),cx=lab.getContext('2d');
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches,VE=1.2;
+let ren,scene,cam,ctl,world,dirty=1,fly=null,mats=[],terr;
+const H=(x,y)=>{const g=M.grid,u=Math.max(0,Math.min(g.w-1.001,(x-g.x0)/g.cell)),v=Math.max(0,Math.min(g.h-1.001,(y-g.y0)/g.cell)),i=u|0,j=v|0,a=u-i,b=v-j,k=j*g.w+i,z=g.z;return(z[k]*(1-a)+z[k+1]*a)*(1-b)+(z[k+g.w]*(1-a)+z[k+g.w+1]*a)*b};
+const V=(x,y,up=0)=>new THREE.Vector3(x-M.cx,(H(x,y)-M.grid.z0)*VE+up,-(y-M.cy));
+function boot3d(){
+  ren=new THREE.WebGLRenderer({canvas:gl,antialias:true,alpha:true});ren.setPixelRatio(Math.min(devicePixelRatio||1,2));
+  scene=new THREE.Scene;cam=new THREE.PerspectiveCamera(42,1,30,60000);
+  ctl=new THREE.MapControls(cam,gl);ctl.enableDamping=false;ctl.maxPolarAngle=1.42;ctl.minDistance=350;ctl.maxDistance=22000;ctl.screenSpacePanning=false;
+  ctl.addEventListener('change',()=>{dirty=1});ctl.addEventListener('start',()=>{fly=null});
+  const ro=new ResizeObserver(()=>{const w=mapEl.clientWidth,h=mapEl.clientHeight;if(!w||!h)return;ren.setSize(w,h,false);const d=Math.min(devicePixelRatio||1,2);lab.width=w*d;lab.height=h*d;cam.aspect=w/h;cam.updateProjectionMatrix();dirty=1});ro.observe(mapEl);
+  let dn=null;gl.addEventListener('pointerdown',e=>{dn=dn?{x:1e6}:{x:e.clientX,y:e.clientY,t:Date.now()}});gl.addEventListener('pointercancel',()=>{dn=null});
+  gl.addEventListener('pointerup',e=>{const d=dn;dn=null;if(d&&Math.hypot(e.clientX-d.x,e.clientY-d.y)<9&&Date.now()-d.t<600)tap(e)});
+  const loop=()=>{requestAnimationFrame(loop);
+    if(fly){const t=Math.min(1,(performance.now()-fly.t0)/fly.ms),k=t<.5?2*t*t:1-2*(1-t)**2;cam.position.lerpVectors(fly.p0,fly.p1,k);ctl.target.lerpVectors(fly.q0,fly.q1,k);if(t>=1)fly=null;ctl.update();dirty=1}
+    if(dirty&&M){dirty=0;const w=Math.max(5,Math.min(60,cam.position.distanceTo(ctl.target)*.0032));for(const m of mats)m.uniforms.w.value=w*m.k;ren.render(scene,cam);labels()}};loop();
+}
+// flat ribbons that hug the snow and keep a readable width at any zoom
+function ribbon(lines,k,o={}){
+  const P=[],F=[],C=[],T=[],I=[];let n=0;
+  for(const{pts,col}of lines){const c=new THREE.Color(col);let L=0;
+    for(let i=0;i<pts.length;i++){const a=pts[Math.max(0,i-1)],b=pts[Math.min(pts.length-1,i+1)],p=pts[i];let dx=b.x-a.x,dz=b.z-a.z;const l=Math.hypot(dx,dz)||1;dx/=l;dz/=l;if(i)L+=p.distanceTo(pts[i-1]);
+      for(const s of[-1,1]){P.push(p.x,p.y,p.z);F.push(-dz*s,dx*s);C.push(c.r,c.g,c.b);T.push(L)}
+      if(i){I.push(n-2,n-1,n,n-1,n+1,n)}n+=2}}
+  const g=new THREE.BufferGeometry;g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('off',new THREE.Float32BufferAttribute(F,2));g.setAttribute('col',new THREE.Float32BufferAttribute(C,3));g.setAttribute('len',new THREE.Float32BufferAttribute(T,1));g.setIndex(I);
+  const m=new THREE.ShaderMaterial({side:THREE.DoubleSide,transparent:true,depthTest:!o.over,depthWrite:false,uniforms:{w:{value:10},a:{value:o.a||1},dash:{value:o.dash||0},pull:{value:o.pull||.975}},
+    vertexShader:'attribute vec2 off;attribute vec3 col;attribute float len;uniform float w,pull;varying vec3 c;varying float l;void main(){c=col;l=len;vec4 p=modelViewMatrix*vec4(position+vec3(off.x,0.,off.y)*w,1.);p.xyz*=pull;gl_Position=projectionMatrix*p;}',
+    fragmentShader:'uniform float a,dash,w;varying vec3 c;varying float l;void main(){if(dash>0.&&fract(l/(w*7.))>.5)discard;gl_FragColor=vec4(c,a);}'});
+  m.k=k;mats.push(m);const q=new THREE.Mesh(g,m);q.renderOrder=o.z||1;q.frustumCulled=false;return q}
+const drape=(ns,up=4)=>{const o=[];for(let i=0;i<ns.length;i++){const a=M.nodes[ns[i]];if(i){const p=M.nodes[ns[i-1]],k=Math.ceil(Math.hypot(a[0]-p[0],a[1]-p[1])/25);for(let j=1;j<k;j++)o.push(V(p[0]+(a[0]-p[0])*j/k,p[1]+(a[1]-p[1])*j/k,up))}o.push(V(a[0],a[1],up))}return o};
+let runMesh=[],routeMesh=[],trackMesh=null;
+const drop=a=>{for(const m of a){world.remove(m);m.geometry.dispose();mats.splice(mats.indexOf(m.material),1);m.material.dispose()}a.length=0};
+function buildWorld(tex){
+  if(world)scene.remove(world);mats=[];runMesh=[];routeMesh=[];trackMesh=null;world=new THREE.Group;scene.add(world);
+  const g=M.grid,geo=new THREE.BufferGeometry,n=g.w*g.h,P=new Float32Array(n*3),U=new Float32Array(n*2),I=new Uint32Array((g.w-1)*(g.h-1)*6);
+  for(let j=0,k=0;j<g.h;j++)for(let i=0;i<g.w;i++,k++){P[k*3]=g.x0+i*g.cell-M.cx;P[k*3+1]=(g.z[k]-g.z0)*VE;P[k*3+2]=-(g.y0+j*g.cell-M.cy);U[k*2]=i/(g.w-1);U[k*2+1]=j/(g.h-1)}
+  for(let j=0,q=0;j<g.h-1;j++)for(let i=0;i<g.w-1;i++){const a=j*g.w+i;I[q++]=a;I[q++]=a+1;I[q++]=a+g.w;I[q++]=a+1;I[q++]=a+g.w+1;I[q++]=a+g.w}
+  geo.setAttribute('position',new THREE.BufferAttribute(P,3));geo.setAttribute('uv',new THREE.BufferAttribute(U,2));geo.setIndex(new THREE.BufferAttribute(I,1));
+  tex.anisotropy=ren.capabilities.getMaxAnisotropy();terr=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({map:tex}));world.add(terr);
+  // cut sides, so it reads as a model of the mountain
+  const E=[];for(let i=0;i<g.w;i++)E.push(i);for(let j=1;j<g.h;j++)E.push(j*g.w+g.w-1);for(let i=g.w-2;i>=0;i--)E.push((g.h-1)*g.w+i);for(let j=g.h-2;j>=0;j--)E.push(j*g.w);
+  const SP=[],SI=[];E.forEach((k,i)=>{SP.push(P[k*3],P[k*3+1],P[k*3+2],P[k*3],-160,P[k*3+2]);if(i){const a=i*2;SI.push(a-2,a-1,a,a-1,a+1,a)}});
+  const sg=new THREE.BufferGeometry;sg.setAttribute('position',new THREE.Float32BufferAttribute(SP,3));sg.setIndex(SI);world.add(new THREE.Mesh(sg,new THREE.MeshBasicMaterial({color:0x5d7f93,side:THREE.DoubleSide})));
+  drawRuns();
+}
+function drawRuns(){
+  drop(runMesh);const open=[],shut=[],lo=[],lc=[];
+  M.runs.forEach((r,i)=>{(opt.runClosed(i)?shut:open).push({pts:M.rp[i]||(M.rp[i]=drape(r.p)),col:opt.runClosed(i)?'#7f8f99':COL[r.d]})});
+  M.lifts.forEach((l,i)=>{const p=M.lp[i]||(M.lp[i]=liftPts(l));(opt.liftClosed(i)?lc:lo).push({pts:p,col:opt.liftClosed(i)?'#8b8f93':'#c62f1f'})});
+  for(const[a,k,o]of[[shut,.55,{dash:1,a:.9,z:1}],[open,.8,{z:2}],[lc,.6,{dash:1,z:3,pull:.965}],[lo,.75,{z:4,pull:.965}]])if(a.length){const m=ribbon(a,k,o);runMesh.push(m);world.add(m)}
+  dirty=1}
+const liftPts=l=>{const[a,b]=l.p.map(i=>M.nodes[i]),o=[];for(let i=0;i<=30;i++){const t=i/30;o.push(V(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,14))}return o};
+function drawRoute(){
+  drop(routeMesh);if(route&&route.path.length){
+    const seg=(ss,col)=>ss.map(s=>({pts:s.k=='lift'?liftPts({p:[s.nodes.at(-2),s.nodes.at(-1)]}):drape(s.nodes,6),col}));
+    const cur=S.guide>=0?[steps[S.guide]]:steps,rest=S.guide>=0?steps.filter((_,i)=>i!=S.guide):[];
+    const add=(a,k,o)=>{if(a.length){const m=ribbon(a,k,o);routeMesh.push(m);world.add(m)}};
+    add(seg(steps,'#ff2f7f'),1.5,{over:1,a:.28,z:5});
+    add(seg(rest,'#ffffff'),2.1,{z:6,pull:.95});add(seg(rest,'#ff8ab5'),1.3,{z:7,pull:.945});
+    add(seg(cur,'#ffffff'),2.9,{z:8,pull:.935});add(seg(cur,'#e0115f'),1.9,{z:9,pull:.93})}
+  dirty=1}
+function drawTrack(){if(trackMesh){drop([trackMesh]);trackMesh=null}
+  if(track&&track.id==S.id){trackMesh=ribbon([{pts:track.xy.map(p=>V(p[0],p[1],9)),col:'#f08a00'}],.7,{z:5,pull:.955});world.add(trackMesh)}dirty=1}
+const flyTo=(q,p)=>{if(calm){cam.position.copy(p);ctl.target.copy(q);ctl.update();dirty=1;return}fly={p0:cam.position.clone(),q0:ctl.target.clone(),p1:p,q1:q,t0:performance.now(),ms:900}};
+function frame(ns,pad=1.25){
+  const b=new THREE.Box3;ns.forEach(i=>b.expandByPoint(V(M.nodes[i][0],M.nodes[i][1])));const c=b.getCenter(new THREE.Vector3),s=b.getSize(new THREE.Vector3),flat=$('tilt').textContent=='3D';
+  // look uphill, so the mountain stands in front of you
+  const lo=ns.reduce((a,i)=>M.nodes[i][2]<M.nodes[a][2]?i:a,ns[0]),hi=ns.reduce((a,i)=>M.nodes[i][2]>M.nodes[a][2]?i:a,ns[0]);let dx=M.nodes[lo][0]-M.nodes[hi][0],dy=M.nodes[lo][1]-M.nodes[hi][1];const l=Math.hypot(dx,dy)||1;dx/=l;dy/=l;
+  const f=Math.tan(cam.fov*Math.PI/360),R0=Math.max(Math.hypot(s.x,s.z)/2/Math.min(1,cam.aspect*1.05),s.y*.9,160),D=Math.max(600,R0/f*pad*.82);
+  const e=flat?1.5:.72,dir=flat?new THREE.Vector3(0,Math.sin(e),Math.cos(e)):new THREE.Vector3(dx*Math.cos(e),Math.sin(e),-dy*Math.cos(e));
+  flyTo(c,c.clone().add(dir.multiplyScalar(D)))}
+const whole=()=>frame(M.lifts.flatMap(l=>l.p),1);
+
+/* labels: drawn flat over the 3D, most useful first, never on top of each other */
+function seen(p){const c=cam.position;for(let i=1;i<26;i++){const t=i/27,x=p.x+(c.x-p.x)*t,y=p.y+25+(c.y-p.y-25)*t,z=p.z+(c.z-p.z)*t,wx=x+M.cx,wy=-z+M.cy,g=M.grid;if(wx<g.x0||wy<g.y0||wx>g.x0+g.w*g.cell||wy>g.y0+g.h*g.cell)break;if((H(wx,wy)-g.z0)*VE>y+12)return false}return true}
+function labels(){
+  const d=lab.width/mapEl.clientWidth,W=lab.width/d,h=lab.height/d;cx.setTransform(d,0,0,d,0,0);cx.clearRect(0,0,W,h);
+  const far=cam.position.distanceTo(ctl.target),box=[],put=(p,txt,st,force)=>{
+    const v=p.clone().project(cam);if(v.z>1)return;const x=(v.x+1)/2*W,y=(1-v.y)/2*h;if(x<-20||x>W+20||y<-20||y>h+20)return;
+    cx.font=`${st.b||600} ${st.s||13}px Overpass,sans-serif`;const w=cx.measureText(txt).width+(st.bg?12:4),hh=(st.s||13)+(st.bg?8:4),r=[x-w/2,y-hh-(st.up||4),w,hh];
+    if(!force){if(r[0]<2||r[0]+w>W-2||r[1]<2)return;for(const q of box)if(r[0]<q[0]+q[2]+4&&q[0]<r[0]+w+4&&r[1]<q[1]+q[3]+2&&q[1]<r[1]+hh+2)return;if(!seen(p))return}
+    box.push(r);if(st.bg){cx.fillStyle=st.bg;cx.beginPath();if(cx.roundRect)cx.roundRect(...r,5);else cx.rect(...r);cx.fill();if(st.bd){cx.strokeStyle=st.bd;cx.lineWidth=1.5;cx.stroke()}}
+    cx.textAlign='center';cx.textBaseline='middle';if(!st.bg){cx.lineWidth=3.5;cx.lineJoin='round';cx.strokeStyle='#ffffffee';cx.strokeText(txt,x,r[1]+hh/2+1)}cx.fillStyle=st.c;cx.fillText(txt,x,r[1]+hh/2+1)};
+  const at=(i,u)=>V(M.nodes[i][0],M.nodes[i][1],u);
+  const pin=(xy,col,t)=>{const p=V(xy[0],xy[1],6),v=p.clone().project(cam);if(v.z>1)return;const x=(v.x+1)/2*W,y=(1-v.y)/2*h;cx.fillStyle=col;cx.strokeStyle='#fff';cx.lineWidth=3;cx.beginPath();cx.arc(x,y,9,0,7);cx.fill();cx.stroke();if(t)put(p,t,{bg:col,c:'#fff',s:14,b:800,up:14},1)};
+  if(S.to)pin(xyOf(S.to,1),'#12413c',S.to.n);if(S.from)pin(xyOf(S.from),'#1668d6',gps?'You':'Start');
+  if(picking)pin(picking.xy,'#c67600','');
+  if(steps.length)steps.forEach((s,i)=>{const m=s.k=='lift'?liftPts({p:[s.nodes.at(-2),s.nodes.at(-1)]})[15]:at(s.nodes[s.nodes.length>>1],8);put(m,s.name||'Cut across',{bg:'#e0115f',c:'#fff',s:S.guide==i?16:13,b:800})});
+  M.lifts.forEach((l,i)=>{if(far<9000||/gondola/.test(l.t))put(liftPts(l)[15],l.n.replace(/ Express$/,''),{bg:'#fff',bd:opt.liftClosed(i)?'#9a9fa3':'#c62f1f',c:opt.liftClosed(i)?'#6b7175':'#a3200f',s:13})});
+  if(far<7000)M.places.forEach(p=>put(V(p.x,p.y,8),p.n,{bg:'#12413c',c:'#fff',s:13}));
+  if(far<3800)for(const[n,ix]of R.names){let b=ix[0];for(const i of ix)if(M.runs[i].p.length>M.runs[b].p.length)b=i;const r=M.runs[b];put(at(r.p[r.p.length>>1],5),n,{c:opt.runClosed(b)?'#66737c':['','#0f6e33','#0d4fa8','#0d4fa8','#14181d','#14181d'][r.d],s:13})}
+}
+function tap(e){
+  if(!M)return;const r=gl.getBoundingClientRect(),rc=new THREE.Raycaster;rc.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),cam);
+  const t=rc.intersectObject(terr)[0];if(!t){closePop();return}showPop(t.point.x+M.cx,-t.point.z+M.cy)}
+const closePop=()=>{picking=null;$('pop').hidden=true;$('hint').hidden=true;dirty=1};
+function describe(x,y){let b=null,bd=1e9;M.runs.forEach((r,i)=>r.p.forEach(n=>{const d=Math.hypot(M.nodes[n][0]-x,M.nodes[n][1]-y);if(r.n&&d<bd){bd=d;b=r}}));let l=null,ld=1e9,w='';M.lifts.forEach(f=>f.p.forEach((n,e)=>{const d=Math.hypot(M.nodes[n][0]-x,M.nodes[n][1]-y);if(d<ld){ld=d;l=f;w=e?'Top':'Bottom'}}));
+  if(l&&ld<60)return{n:`${w} of ${l.n}`,k:'lift',d:0,m:ld};return{n:bd<40?b.n:'Near '+b.n,k:'run',d:b.d,m:bd}}
+function showPop(x,y){
+  const q=describe(x,y);picking={xy:[x,y]};$('hint').hidden=true;const el=$('pop');el.hidden=false;
+  el.innerHTML=`<b>${esc(q.n)}</b><span>${q.d?LV[q.d]+' trail, ':''}${(ft(H(x,y))).toLocaleString()} ft up${q.m>400?', off the marked trails':''}</span><div><button class="pri" id="ph">I'm here</button><button class="sec" id="pg">Go here</button><button class="sec" id="px" aria-label="Close">Close</button></div>`;
+  const spot={k:'xy',n:q.n,xy:[Math.round(x),Math.round(y)]};
+  $('ph').onclick=()=>{closePop();stopGps();setFrom(spot)};$('pg').onclick=()=>{closePop();S.to=spot;S.guide=-1;plan(1)};$('px').onclick=closePop;dirty=1}
+
+/* ---------- places, trails and lifts as start or finish ---------- */
+const opt={get max(){return S.max},get mode(){return S.mode},
+  runClosed:i=>{const r=M.runs[i],v=S.over[S.id]||{};if(v['p:'+i]!==undefined)return v['p:'+i];const o=(S.over[S.id]||{})['r:'+r.n];return r.n&&o!==undefined?o:!!r.c},
+  liftClosed:i=>{const l=M.lifts[i],o=(S.over[S.id]||{})['l:'+l.n];return o!==undefined?o:!!l.c}};
+const place=n=>M.places.find(p=>p.n==n);
+function valid(p){return p&&(p.k=='xy'||p.k=='place'&&place(p.v)||p.k=='lift'&&M.lifts.some(l=>l.n==p.v)||p.k=='run'&&R.names.has(p.v))}
+function nodesOf(p,end){
+  if(p.k=='xy'){const z=H(...p.xy);if(end){const s=[];M.nodes.forEach((n,i)=>s.push([Math.hypot(n[0]-p.xy[0],n[1]-p.xy[1]),i]));s.sort((a,b)=>a[0]-b[0]);return s.filter((q,i)=>i<1||i<8&&q[0]<Math.max(45,s[0][0]+15)).map(q=>q[1])}return[...R.near(...p.xy,z).map]}
+  if(p.k=='place')return place(p.v).p.map(i=>end?i:[i,3]);
+  if(p.k=='lift'){const l=M.lifts.find(l=>l.n==p.v),i=l.p[p.part=='top'?1:0];return[end?i:[i,0]]}
+  return R.trailNodes(p.v,p.part||'top').map(i=>end?i:[i,0])}
+function xyOf(p,end){if(p.k=='xy')return p.xy;if(p.k=='place'){const q=place(p.v);return[q.x,q.y]}const n=nodesOf(p,1);return M.nodes[n[0]]}
+const shutDest=p=>p.k=='lift'?opt.liftClosed(M.lifts.findIndex(l=>l.n==p.v))&&p.part!='top':p.k=='run'?R.names.get(p.v).every(opt.runClosed):false;
+
+/* ---------- plan ---------- */
+function setFrom(p){S.from=p;const g=S.guide>=0;S.guide=-1;plan(1);if(g&&steps.length)guide(0)}
+function plan(move){
+  route=null;steps=[];
+  if(S.from&&S.to){route=R.route(new Map(nodesOf(S.from)),new Set(nodesOf(S.to,1)),opt);if(route)steps=R.steps(route.path)}
+  if(S.guide>=steps.length)S.guide=-1;
+  $('from').lastElementChild.textContent=S.from?S.from.n:'Where are you?';$('to').lastElementChild.textContent=S.to?S.to.n:'Where to?';
+  $('lvl').innerHTML=[[1,'Green'],[2,'Blue'],[4,'Black'],[5,'Any']].map(([v,t])=>`<button data-v="${v}" aria-pressed="${S.max==v}">${v==1?'Green only':v==5?'Anything':'Up to '+t.toLowerCase()}</button>`).join('');
+  document.querySelectorAll('#mode button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v==S.mode));
+  drawResult();drawRoute();save();
+  if(move){if(steps.length)frame(steps.flatMap(s=>s.nodes));else if(S.from||S.to){dirty=1}}
+}
+const act=(s,i)=>s.k=='lift'?`Ride ${s.name}`:s.k=='link'?'Cut across':i&&steps[i-1].k=='lift'?`Ski ${s.name}`:!i||s.dir=='straight'?(i?`Continue onto ${s.name}`:`Ski ${s.name}`):{'keep left':'Keep left onto','keep right':'Keep right onto',left:'Turn left onto',right:'Turn right onto','hard left':'Sharp left onto','hard right':'Sharp right onto'}[s.dir]+' '+s.name;
+const off=(s,i)=>i&&steps[i-1].k=='lift'&&s.k!='lift'?({straight:'Go straight off the lift',left:'Left off the lift',right:'Right off the lift','keep left':'Bear left off the lift','keep right':'Bear right off the lift','hard left':'Double back left off the lift','hard right':'Double back right off the lift'}[s.dir]):'';
+const meta=(s,i)=>s.k=='lift'?`${ft(s.dz).toLocaleString()} ft up, ${mins(s.t)}`:[off(s,i),`${dist(s.l)}, head${i?'ing':''} ${s.way}`].filter(Boolean).join('. ')+(s.dz<-15?`, ${ft(s.dz).toLocaleString()} ft down`:'')+(s.u?'. Not listed in the resort report, so check it is open':'');
+const LVN={1:'green',2:'blue',3:'double blue',4:'black',5:'double black'};
+function drawResult(){
+  const el=$('res');$('plan').hidden=S.guide>=0;$('guide').hidden=S.guide<0;
+  if(!S.from||!S.to){el.innerHTML='';return}
+  if(!route){el.innerHTML=`<p class="note">No mapped way from ${esc(S.from.n)} to ${esc(S.to.n)}. It may be hike-to terrain, or a link is missing from the map. Try a lift near it.</p>`;return}
+  if(!steps.length){el.innerHTML='<p class="note">You are already there.</p>';return}
+  const T=steps.reduce((a,s)=>a+s.t,0),D=steps.reduce((a,s)=>a+(s.k=='lift'?0:s.l),0),nl=steps.filter(s=>s.k=='lift').length,hard=Math.max(0,...steps.map(s=>s.d));
+  let note='';if(shutDest(S.to))note=`${S.to.n} is marked closed. `;
+  if(route.blocked)note+=`There is no open way there right now. This route needs ${route.blocked.join(', ')}, marked closed.`;
+  else if(route.need)note+=`You can't get there on ${S.max==1?'green trails only':LVN[S.max]+' trails or easier'}. This route includes ${LVN[hard]}.`;
+  el.innerHTML=(note?`<p class="note">${esc(note)}</p>`:'')+`<div id="sum"><div><strong>${mins(T).replace('about ','')}</strong><span>${nl} lift${nl==1?'':'s'}, ${dist(D)} of skiing${hard?', hardest is '+LVN[hard]:''}</span></div>${route.blocked?'':'<button class="pri" id="go">Guide me</button>'}</div><ol>`+
+    steps.map((s,i)=>`<li><button class="st" data-i="${i}">${sign(s.k,s.d)}<span><b>${esc(act(s,i))}</b><small>${esc(meta(s,i))}</small></span></button></li>`).join('')+'</ol>';
+  if($('go'))$('go').onclick=()=>guide(0);el.querySelectorAll('.st').forEach(b=>b.onclick=()=>{frame(steps[b.dataset.i].nodes,1.5)})}
+function guide(i){
+  S.guide=i;save();const el=$('guide');$('plan').hidden=i>=0;el.hidden=i<0;drawRoute();if(i<0){frame(steps.flatMap(s=>s.nodes));return}
+  const s=steps[i],n=steps[i+1];frame(s.nodes,1.45);$('side').scrollTop=0;
+  el.innerHTML=`<div class="big">${sign(s.k,s.d)}<div><h2>${esc(act(s,i))}</h2><p>${esc(meta(s,i))}</p></div></div><p class="nx">${n?'Then: '+esc(act(n,i+1)):'Then you are at '+esc(S.to.n)+'.'}</p>
+  <div class="row"><button class="sec" id="gb">${i?'Back':'End'}</button><button class="pri" id="gn">${n?'Next step':'Finish'}</button></div>
+  <div class="row"><button class="sec" id="gl2">I'm lost</button><button class="sec" id="gc">${s.k=='link'?'All steps':"It's closed"}</button>${i?'<button class="sec" id="ge">All steps</button>':''}</div>`;
+  $('gb').onclick=()=>guide(i-1);$('gn').onclick=()=>guide(n?i+1:-1);$('gl2').onclick=()=>pick('from');if($('ge'))$('ge').onclick=()=>guide(-1);
+  $('gc').onclick=()=>{if(s.k=='link')return guide(-1);const v=S.over[S.id]=S.over[S.id]||{};if(s.k=='lift')v['l:'+s.name]=true;else for(const i of s.runs||[])if(M.runs[i].n==s.name)v['p:'+i]=true;drawRuns();
+    const a=M.nodes[s.nodes[0]];S.from={k:'xy',n:describe(a[0],a[1]).n,xy:[a[0],a[1]]};S.guide=-1;plan(1);if(steps.length&&!route.blocked)guide(0)}}
+
+/* ---------- search ---------- */
+const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f'’.]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+function near1(a,b){if(Math.abs(a.length-b.length)>2)return 9;let p=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){const c=[i];for(let j=1;j<=b.length;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]!=b[j-1]));p=c}return p[b.length]}
+function score(q,n){if(!q)return 1;const N=norm(n);if(N==q)return 100;if(N.startsWith(q))return 80;let s=0;const W=N.split(' ');for(const t of q.split(' ')){let b=0;for(const w of W){if(w==t)b=Math.max(b,12);else if(w.startsWith(t))b=Math.max(b,10);else if(t.length>3&&near1(t,w)<=(t.length>6?2:1))b=Math.max(b,6)}if(!b)return 0;s+=b}return s/q.split(' ').length*4-W.length*.5}
+const clean=q=>norm(q).replace(/^(please )?(how do i |i want to |i need to |can i )?(get |go |ski |head |take me |bring me |navigate )?(back )?(to |down to |up to )?(the )?/,'')||norm(q);
+function catalog(){return[...M.places.map(p=>({k:'place',n:p.n,sub:'Place'})),...M.lifts.filter(l=>!/^(Unnamed|Surface) lift$/.test(l.n)).map(l=>({k:'lift',n:l.n,sub:opt.liftClosed(M.lifts.indexOf(l))?'Lift, closed':'Lift'})),...[...R.names].map(([n,ix])=>{const d=Math.max(...ix.map(i=>M.runs[i].d));return{k:'run',n,d,sub:LV[d]+(ix.every(opt.runClosed)?', closed':'')}}).sort((a,b)=>a.n.localeCompare(b.n))]}
+function coords(t){
+  const nums=[...t.matchAll(/([NSEW])?\s*(-?\d+(?:\.\d+)?)\s*[°º]?\s*(?:(\d+(?:\.\d+)?)\s*['′’])?\s*(?:(\d+(?:\.\d+)?)\s*(?:["″”]|''))?\s*([NSEW])?/gi)].filter(m=>m[2]);
+  const pre=t.toUpperCase().match(/[NSEW]/g)||[];if(/^\s*[NSEW]/i.test(t))nums.forEach(m=>m[1]='');
+  if(nums.length<2||!/\d{2}.*\d/.test(t))return null;const v=nums.slice(0,2).map(m=>{const x=Math.abs(+m[2])+(+m[3]||0)/60+(+m[4]||0)/3600,h=(/^\s*[NSEW]/i.test(t)?m[1]||pre.shift():m[5]||'').toUpperCase();return(m[2][0]=='-'||h=='S'||h=='W')?-x:x});
+  let[a,o]=v;if(a<0&&o>0)[a,o]=[o,a];if(!(a>20&&a<75&&Math.abs(o)>50&&Math.abs(o)<170))return null;return[a,-Math.abs(o)]}
+function toXY(lat,lon){const[zn,E0,N0]=M.utm,a=6378137,f=1/298.257223563,e2=f*(2-f),k=.9996,r=Math.PI/180,p=lat*r,l=(lon-(zn*6-183))*r,n=a/Math.sqrt(1-e2*Math.sin(p)**2),T=Math.tan(p)**2,ep=e2/(1-e2),C=ep*Math.cos(p)**2,A=l*Math.cos(p);
+  const m=a*((1-e2/4-3*e2**2/64-5*e2**3/256)*p-(3*e2/8+3*e2**2/32+45*e2**3/1024)*Math.sin(2*p)+(15*e2**2/256+45*e2**3/1024)*Math.sin(4*p)-(35*e2**3/3072)*Math.sin(6*p));
+  return[k*n*(A+(1-T+C)*A**3/6+(5-18*T+T*T+72*C-58*ep)*A**5/120)+5e5-E0,k*(m+n*Math.tan(p)*(A*A/2+(5-T+9*C+4*C*C)*A**4/24+(61-58*T+T*T+600*C-330*ep)*A**6/720))-N0]}
+const inside=([x,y])=>{const g=M.grid;return x>g.x0&&y>g.y0&&x<g.x0+g.w*g.cell&&y<g.y0+g.h*g.cell};
+let onQ=null;
+function dialog(t,ph){$('dt').textContent=t;$('q').hidden=!ph;$('q').value='';if(ph)$('q').placeholder=ph;$('db').scrollTop=0;onQ=null;if(!$('dlg').open)$('dlg').showModal();if(ph)$('q').focus()}
+$('dx').onclick=()=>$('dlg').close();$('q').oninput=()=>onQ&&onQ();$('q').onkeydown=e=>{if(e.key=='Enter'){const b=$('db').querySelector('.it');if(b&&$('q').value){e.preventDefault();b.click()}}};
+$('dlg').addEventListener('click',e=>{if(e.target==$('dlg'))$('dlg').close()});
+function pick(w){
+  dialog(w=='from'?'Where are you?':'Where do you want to go?',w=='from'?'Nearest trail sign or lift':'Lodge, lift or trail');const all=catalog();let open=null;
+  const done=p=>{$('dlg').close();if(w=='from'){stopGps();setFrom(p)}else{S.to=p;S.guide=-1;plan(1)}};
+  onQ=()=>{
+    const raw=$('q').value,ll=coords(raw),el=$('db');let q=clean(raw),L=all;
+    if(ll){const xy=toXY(...ll),ok=inside(xy);el.innerHTML=ok?`<button class="it">${sign('place')}<span>Use this position<br><small>${esc(describe(...xy).n)}</small></span></button>`:`<p class="note">That position is not on ${esc(M.name)}.</p>`;if(ok)el.firstChild.onclick=()=>done({k:'xy',n:describe(...xy).n,xy});return}
+    if(/^(lunch|food|eat|bathroom|restroom|lodge|restaurant)s?$/.test(q))L=all.filter(a=>a.k=='place'&&!/summit|station/i.test(a.n));
+    else if(/^(base|bottom|home|village|car|parking)$/.test(q))L=all.filter(a=>a.k=='place'&&/base|village|center/i.test(a.n));
+    else if(q)L=all.map(a=>[score(q,a.n)+(a.k=='place'?3:a.k=='lift'?2:0),a]).filter(a=>a[0]>4).sort((a,b)=>b[0]-a[0]).slice(0,40).map(a=>a[1]);
+    const row=(a,i)=>`<button class="it" data-i="${all.indexOf(a)}">${sign(a.k,a.d)}<span>${esc(a.n)}</span><small>${esc(a.sub)}</small></button>`+(open==a?`<div class="pt">${(a.k=='lift'?[['bottom','At the bottom'],['top','At the top']]:[['top','Top'],['mid','Middle'],['bottom','Bottom']]).map(([v,t])=>`<button class="${v=='top'&&a.k=='run'||v=='bottom'&&a.k=='lift'?'pri':'sec'}" data-p="${v}">${t}</button>`).join('')}</div>`:'');
+    let h='';if(!q){h+=`<button class="it" id="bm">${sign('link')}<span>Tap it on the map</span></button>`;if(w=='from'&&canGps())h+=`<button class="it" id="bg">${sign('link')}<span>Follow my GPS</span></button>`;
+      if(w=='from')h+=`<p class="foot">Know your coordinates? Paste them above. The iPhone Compass app shows them at the bottom of its screen.</p>`}
+    if(q&&!L.length)h+=`<p class="note">Nothing here called “${esc(raw)}”. Check the spelling, or tap it on the map.</p>`;
+    if(q)h+=L.map(row).join('');else for(const[k,t]of[['place','Places'],['lift','Lifts'],['run','Trails']]){const g=L.filter(a=>a.k==k);if(g.length)h+=`<h3>${t}</h3>`+g.map(row).join('')}
+    el.innerHTML=h;
+    if($('bm'))$('bm').onclick=()=>{$('dlg').close();$('hint').textContent=w=='from'?'Tap where you are':'Tap where you want to go';$('hint').hidden=false};
+    if($('bg'))$('bg').onclick=()=>{$('dlg').close();startGps()};
+    el.querySelectorAll('.it[data-i]').forEach(b=>b.onclick=()=>{const a=all[b.dataset.i];if(a.k=='place')return done({k:'place',v:a.n,n:a.n});if(w=='to')return done({k:a.k,v:a.n,n:a.n});open=open==a?null:a;const y=el.scrollTop;onQ();el.scrollTop=y});
+    el.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{const p=b.dataset.p;done({k:open.k,v:open.n,part:p,n:(p=='mid'?'Middle':p=='top'?'Top':'Bottom')+' of '+open.n})})};
+  onQ()}
+
+/* ---------- live GPS, only where the browser hands a position to this page ---------- */
+let gpsNo=false;const canGps=()=>!gpsNo&&'geolocation'in navigator&&self===top;
+function stopGps(){if(gps){navigator.geolocation.clearWatch(gps.id);gps=null}}
+function startGps(){
+  stopGps();$('hint').textContent='Finding you';$('hint').hidden=false;gps={last:0};
+  gps.id=navigator.geolocation.watchPosition(p=>{const xy=toXY(p.coords.latitude,p.coords.longitude);if(!inside(xy)){$('hint').textContent=`You are not on ${M.name} right now.`;stopGps();return}
+    $('hint').hidden=true;S.from={k:'xy',n:describe(...xy).n,xy};
+    // on the route: move to the step underfoot. Off it for real: plan again from here.
+    let b=1e9,k=0;steps.forEach((s,i)=>{if(i<Math.max(0,S.guide))return;s.nodes.forEach(n=>{const d=Math.hypot(M.nodes[n][0]-xy[0],M.nodes[n][1]-xy[1]);if(d<b-15){b=d;k=i}})});
+    const onLift=steps[S.guide]&&steps[S.guide].k=='lift';
+    if(!steps.length||b>90&&!onLift&&Date.now()-gps.last>8000){gps.last=Date.now();const g=S.guide>=0;S.guide=-1;plan(!g);if(g&&steps.length)guide(0)}else if(S.guide>=0&&k!=S.guide&&b<60)guide(k);else{$('from').lastElementChild.textContent=S.from.n;dirty=1}
+  },e=>{ // a lost fix is normal in trees and on lifts, so keep watching; only a refusal ends it
+    if(e.code==1){stopGps();gpsNo=true;$('hint').textContent='Location is turned off for this page. Tap where you are, or search a trail sign.'}else $('hint').textContent='GPS signal lost. Still looking.';
+    $('hint').hidden=false},{enableHighAccuracy:true,maximumAge:3000,timeout:20000})}
+
+/* ---------- closures ---------- */
+function closures(){
+  dialog("What's closed",'Search lifts and trails');const all=catalog().filter(a=>a.k!='place');
+  onQ=()=>{const q=clean($('q').value),L=q?all.filter(a=>score(q,a.n)>4):all;$('db').innerHTML=`<p class="foot">Tap to switch open or closed. Routes change right away.${M.status?'':' No status report is loaded for '+esc(M.name)+', so everything starts as open.'}</p>`+(Object.keys(S.over[S.id]||{}).length?'<button class="sec" id="rs">Undo my changes</button>':'')+
+    L.map(a=>{const c=a.k=='lift'?opt.liftClosed(M.lifts.findIndex(l=>l.n==a.n)):R.names.get(a.n).every(opt.runClosed);return`<button class="it" data-n="${esc((a.k=='lift'?'l:':'r:')+a.n)}" aria-pressed="${c}">${sign(a.k,a.d)}<span>${esc(a.n)}</span><small>${c?'Closed':'Open'}</small></button>`}).join('');
+    const redo=()=>{const y=$('db').scrollTop;onQ();$('db').scrollTop=y;drawRuns();plan()};
+    if($('rs'))$('rs').onclick=()=>{delete S.over[S.id];redo()};
+    $('db').querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{const v=S.over[S.id]=S.over[S.id]||{};v[b.dataset.n]=b.getAttribute('aria-pressed')!='true';for(const k in v)if(k[0]=='p'&&M.runs[k.slice(2)].n==b.dataset.n.slice(2))delete v[k];redo()})};
+  onQ();$('q').blur()}
+
+/* ---------- a day recorded in Slopes or any app that saves GPX ---------- */
+function readGpx(txt){
+  const x=new DOMParser().parseFromString(txt,'text/xml'),P=[...x.getElementsByTagNameNS('*','trkpt')].map(p=>({lat:+p.getAttribute('lat'),lon:+p.getAttribute('lon'),z:+(p.getElementsByTagNameNS('*','ele')[0]||{}).textContent,t:Date.parse((p.getElementsByTagNameNS('*','time')[0]||{}).textContent)})).filter(p=>isFinite(p.lat)&&isFinite(p.lon));
+  if(P.length<10)throw Error('No track in that file. In Slopes, choose Export As, then GPX.');
+  const c=P[P.length>>1],m=MTNS.map(m=>[Math.hypot((m[3]-c.lat)*111,(m[4]-c.lon)*111*Math.cos(c.lat/57.3)),m]).sort((a,b)=>a[0]-b[0])[0];if(m[0]>12)throw Error('That day was not at one of the mountains here.');return{P,id:m[1][0]}}
+function analyse(P){
+  const Q=P.map(p=>{const[x,y]=toXY(p.lat,p.lon);return{x,y,z:isFinite(p.z)?p.z:H(x,y),t:p.t}}).filter(p=>inside([p.x,p.y]));if(Q.length<10)throw Error('That track is off this map.');
+  // vertical, ignoring wobbles under 8 m
+  let down=0,ref=Q[0].z,L=0,top=0;for(const p of Q){if(p.z>ref+8||p.z<ref-8){if(p.z<ref)down+=ref-p.z;ref=p.z}}
+  // lifts: at a lift's bottom, then at its top, without straying from its line
+  const rides=[];let i=0;while(i<Q.length){let hit=null;for(const l of M.lifts){const[a,b]=l.p.map(n=>M.nodes[n]);if(Math.hypot(Q[i].x-a[0],Q[i].y-a[1])>70)continue;const ln=Math.hypot(b[0]-a[0],b[1]-a[1]);let j=i,best=0;for(;j<Q.length;j++){const px=Q[j].x-a[0],py=Q[j].y-a[1],u=(px*(b[0]-a[0])+py*(b[1]-a[1]))/ln,o=Math.abs(px*(b[1]-a[1])-py*(b[0]-a[0]))/ln;if(o>75||u<best-120)break;best=Math.max(best,u);if(u>ln-45){if(!hit||ln>hit.ln)hit={l,j,i,ln};break}}}
+    if(hit){rides.push(hit);i=hit.j+1}else i++}
+  const onLift=new Uint8Array(Q.length);rides.forEach(r=>onLift.fill(1,r.i,r.j+1));
+  for(let k=1;k<Q.length;k++)if(!onLift[k])L+=Math.hypot(Q[k].x-Q[k-1].x,Q[k].y-Q[k-1].y);
+  // top speed over at least 5 seconds, so one bad fix does not count
+  for(let a=0,b=0;b<Q.length;b++){while(a+1<b&&Q[b].t-Q[a+1].t>=5000)a++;const s=(Q[b].t-Q[a].t)/1000;if(s>=5&&s<15&&!onLift[b]&&!onLift[a]){let d=0;for(let k=a+1;k<=b;k++)d+=Math.hypot(Q[k].x-Q[k-1].x,Q[k].y-Q[k-1].y,Q[k].z-Q[k-1].z);if(d/s<38)top=Math.max(top,d/s)}}
+  const hits=new Map,cell=new Map;M.runs.forEach((r,ri)=>r.n&&r.p.forEach(n=>{const k=(M.nodes[n][0]/40|0)+','+(M.nodes[n][1]/40|0);if(!cell.has(k))cell.set(k,[]);cell.get(k).push([n,r.n])}));
+  let last='';Q.forEach((p,k)=>{if(onLift[k])return;let b=25,nm='';for(let a=-1;a<2;a++)for(let c=-1;c<2;c++)for(const[n,r]of cell.get(((p.x/40|0)+a)+','+((p.y/40|0)+c))||[]){const d=Math.hypot(M.nodes[n][0]-p.x,M.nodes[n][1]-p.y);if(d<b){b=d;nm=r}}if(nm&&k){const q=Q[k-1];hits.set(nm,(hits.get(nm)||0)+Math.hypot(p.x-q.x,p.y-q.y))}});
+  return{id:S.id,xy:Q.filter((_,k)=>k%Math.ceil(Q.length/4000)==0).map(p=>[p.x,p.y]),end:[Q.at(-1).x,Q.at(-1).y],down,L,top,rides:rides.map(r=>r.l.n),trails:[...hits].filter(h=>h[1]>150).sort((a,b)=>b[1]-a[1]).map(h=>h[0]),mins:isFinite(Q[0].t)?(Q.at(-1).t-Q[0].t)/6e4:0}}
+function day(msg){
+  dialog('My ski day');const t=track&&track.id==S.id?track:null;
+  $('db').innerHTML=(msg?`<p class="note">${esc(msg)}</p>`:'')+(t?`<div class="num"><div><b>${ft(t.down).toLocaleString()} ft</b><span>vertical skied</span></div><div><b>${dist(t.L)}</b><span>on snow</span></div><div><b>${t.top?Math.round(t.top*2.237)+' mph':'No times'}</b><span>top speed, held 5 seconds</span></div><div><b>${t.rides.length}</b><span>lift rides${t.mins>1?' in '+(t.mins/60).toFixed(1)+' hours':''}</span></div></div>
+    <button class="pri" id="te" style="width:100%">Start from where it ends</button><h3>Trails you skied (${t.trails.length})</h3><p style="margin:4px 0">${esc(t.trails.join(', ')||'None matched')}</p><h3>Lifts</h3><p style="margin:4px 0 16px">${esc(t.rides.join(', ')||'None matched')}</p>`:
+    `<p>Bring in a day from the Slopes app and see it on the 3D map, with vertical, top speed, and which trails and lifts you hit.</p><p>In Slopes, open the day in your Logbook, tap the three dots, then Export As, then GPX. Save it to Files and choose it here. It stays on this phone.</p>`)+`<label class="file ${t?'sec':'pri'}">Choose a GPX file<input type="file" id="gf" accept=".gpx,application/gpx+xml,text/xml,application/xml,application/octet-stream"></label>`;
+  if($('te'))$('te').onclick=()=>{$('dlg').close();setFrom({k:'xy',n:describe(...t.end).n,xy:t.end})};
+  $('gf').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const g=readGpx(await f.text());if(g.id!=S.id)await load(g.id);track=analyse(g.P);drawTrack();whole();day()}catch(x){day(x.message)}}}
+
+/* ---------- mountains ---------- */
+function mountains(){dialog('Which mountain?','Search mountains');onQ=()=>{const q=norm($('q').value),L=MTNS.filter(m=>score(q,m[1]+' '+m[2])>0);$('db').innerHTML=(L.map(m=>`<button class="it" data-m="${m[0]}"><span>${esc(m[1])}</span><small>${esc(m[2])}</small></button>`).join('')||'<p class="note">Not loaded yet.</p>')+'<p class="foot">Ten Ikon Pass mountains so far. Deer Valley is the one checked route by route. On the others, treat routes as a first draft.</p>';
+  $('db').querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{$('dlg').close();load(b.dataset.m)})};onQ();$('q').blur()}
+async function load(id,first){
+  const no=++loadNo,w=$('wait');w.hidden=false;closePop();stopGps();
+  try{
+    const info=MTNS.find(m=>m[0]==id);$('mname').textContent=info[1];
+    const res=await fetch(`data/${id}.json`);if(!res.ok)throw 0;let got=0,buf=[];const rd=res.body.getReader();for(;;){const{done,value}=await rd.read();if(done)break;buf.push(value);got+=value.length;w.textContent=`Loading ${info[1]}, ${Math.round(got/1024)} KB`}
+    const m=JSON.parse(await new Blob(buf).text());w.textContent='Building the 3D mountain';
+    const tex=await new Promise((ok,no)=>new THREE.TextureLoader().load(`data/${id}.jpg`,ok,undefined,no));if(no!=loadNo)return;
+    const g=m.grid,b=atob(g.b64);g.z=new Float32Array(g.w*g.h);for(let i=0;i<g.z.length;i++)g.z[i]=(b.charCodeAt(i*2)|b.charCodeAt(i*2+1)<<8)/10+g.z0;g.b64=null;
+    m.cx=g.x0+g.w*g.cell/2;m.cy=g.y0+g.h*g.cell/2;m.rp=[];m.lp=[];M=m;R=new Router(m);
+    if(!first||S.id!=id){S.from=S.to=null;S.guide=-1}S.id=id;
+    if(!valid(S.from))S.from=null;if(!valid(S.to))S.to=null;
+    if(first&&!S.from&&!S.to&&START[id])[S.from,S.to]=START[id].map(n=>place(n)&&{k:'place',v:n,n});
+    const day0=m.status&&new Date(m.status),same=day0&&day0.toDateString()==new Date().toDateString();
+    $('stat').innerHTML=m.status?`${same?'Closures are from this morning\'s':'<b>Closures are old:</b> from the '+day0.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})}${same?'':' '}${same?' 7:54 am':'7:54 am'} <a href="https://report.mtnfeed.com/deervalley.html" target="_blank" rel="noopener">Deer Valley report</a>.`:'No closures loaded here, so every lift and trail counts as open.';
+    buildWorld(tex);w.hidden=true;const gi=S.guide;S.guide=-1;ren.setSize(mapEl.clientWidth,mapEl.clientHeight,false);
+    const k=calm;whole();if(fly){cam.position.copy(fly.p1);ctl.target.copy(fly.q1);fly=null;ctl.update()}
+    plan(1);drawTrack();if(gi>=0&&gi<steps.length)guide(gi)
+  }catch(e){console.error(e);if(no==loadNo){w.hidden=false;w.innerHTML='The mountain did not load. <button class="pri" id="again">Try again</button>';$('again').onclick=()=>load(id,first)}}}
+
+/* ---------- wiring ---------- */
+$('mtn').onclick=mountains;$('day').onclick=()=>M&&day();$('from').onclick=()=>M&&pick('from');$('to').onclick=()=>M&&pick('to');$('cls').onclick=()=>M&&closures();
+$('swap').onclick=()=>{[S.from,S.to]=[S.to,S.from];plan(1)};
+$('lvl').onclick=e=>{const b=e.target.closest('button');if(b){S.max=+b.dataset.v;plan(1)}};$('mode').onclick=e=>{const b=e.target.closest('button');if(b){S.mode=b.dataset.v;plan(1)}};
+$('all').onclick=()=>M&&whole();$('tilt').onclick=()=>{if(!M)return;const t=$('tilt');t.textContent=t.textContent=='2D'?'3D':'2D';steps.length?frame((S.guide>=0?[steps[S.guide]]:steps).flatMap(s=>s.nodes)):whole()};
+const zoom=k=>{const d=cam.position.clone().sub(ctl.target).multiplyScalar(k);if(d.length()>350&&d.length()<22000)flyTo(ctl.target.clone(),ctl.target.clone().add(d))};$('zin').onclick=()=>zoom(.6);$('zout').onclick=()=>zoom(1.6);
+const start=d=>{Object.assign(S,d&&d.id?d:store.get()||{});if(!MTNS.some(m=>m[0]==S.id))S.id='deer-valley';
+  if(!self.THREE||!THREE.MapControls){$('wait').textContent='The 3D part did not load. Check your signal and reload.';return}
+  try{boot3d()}catch{$('wait').textContent='This browser cannot draw the 3D map.';return}load(S.id,1);if(document.fonts)document.fonts.ready.then(()=>{dirty=1});window.claude?.hot?.snapshot?.(()=>S)};
+if(window.claude?.hot?.ready)window.claude.hot.ready(start);else start(window.claude?.hot?.data);
+self.__sg={S,get M(){return M},get steps(){return steps},get route(){return route},coords,toXY,analyse,readGpx,describe};
+}

@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Slope guide</title>
+<meta name="claude:search" content="A 3D ski mountain map with turn-by-turn directions. Pick a resort, say or tap where you are, type where you want to go, and it gives the trails and lifts to take, avoiding closed ones and anything too steep. Shows real terrain, runs and lifts for ten resorts, and reads a GPX ski day for stats. A trail map, slope GPS and route planner for skiers.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10211f);--ink:light-dark(#10211f,#f1f6f4);--soft:light-dark(#52625f,#a9bab6);--line:light-dark(#d5dedb,#2d4541);--fill:light-dark(#edf2f0,#1b322e);--top:#12413c;--go:light-dark(#d10f58,#ff5c97);--ongo:light-dark(#fff,#2b0011);--g:light-dark(#1a8f45,#3fca70);--b:light-dark(#1668d6,#6aa8ff);--k:light-dark(#14181d,#fff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Overpass,system-ui,sans-serif;overflow:hidden;display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr)}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer;border:0;background:none;min-height:44px;border-radius:10px}
+:focus-visible{outline:3px solid var(--b);outline-offset:2px}[hidden]{display:none!important}
+.pri{background:var(--go);color:var(--ongo);font-weight:800;padding:0 20px}.sec{background:var(--fill);font-weight:600;padding:0 14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{background:var(--top);color:#fff;display:flex;align-items:center;gap:8px;padding:6px 12px 6px 16px}
+header h1{font-size:20px;font-weight:800;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mtn{display:flex;align-items:center;gap:8px;text-align:left;flex:1;padding:0}#mtn small{font-size:13px;opacity:.85;white-space:nowrap}
+#mtn svg{flex:none}#day{padding:0 14px;background:#ffffff22;font-weight:600}
+claude-share{--claude-color:#fff;--claude-background:#ffffff22}
+</style>
+<header><button id="mtn" aria-haspopup="dialog"><h1 id="mname">Deer Valley</h1><svg width="12" height="8"><path d="M1 1l5 5 5-5" fill="none" stroke="#fff" stroke-width="2"/></svg></button><button id="day">My ski day</button><claude-share></claude-share></header>
+
+<style>
+#map{position:relative;overflow:hidden;background:linear-gradient(#8fbbe0,#dcebf5);touch-action:none}
+#map canvas{position:absolute;inset:0;width:100%;height:100%;display:block}#lab{pointer-events:none}
+#tools{position:absolute;right:10px;top:10px;display:grid;gap:8px}#tools button{width:46px;height:46px;background:#fff;color:#10211f;box-shadow:0 1px 5px #0004;font-weight:800;display:grid;place-items:center}
+#wait{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:#10211f;font-weight:600}
+#pop{position:absolute;left:10px;right:66px;bottom:10px;max-width:380px;background:var(--bg);border-radius:14px;padding:12px;box-shadow:0 3px 16px #0005}#pop b{display:block;font-size:18px;line-height:1.2}#pop span{color:var(--soft);font-size:14px}#pop div{display:flex;gap:8px;margin-top:10px}#pop div button{flex:1;padding:0 8px}
+#hint{position:absolute;left:10px;top:10px;right:66px;background:#fff;color:#10211f;padding:10px 14px;border-radius:12px;font-weight:600;box-shadow:0 1px 5px #0004}
+</style>
+<main id="map"><canvas id="gl" aria-label="3D map of the mountain"></canvas><canvas id="lab"></canvas><div id="wait">Loading the mountain</div>
+<div id="tools"><button id="all" aria-label="Show the whole mountain" title="Whole mountain"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M2 8V2h6M14 2h6v6M20 14v6h-6M8 20H2v-6"/></svg></button><button id="tilt" aria-label="Switch between 3D and flat">2D</button><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button></div>
+<div id="hint" hidden></div><div id="pop" hidden></div></main>
+
+<style>
+#side{padding:12px 16px max(10px,env(safe-area-inset-bottom));max-height:52vh;overflow-y:auto;overscroll-behavior:contain;border-top:1px solid var(--line)}
+#ft{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:0 6px;align-items:center}
+.fld{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:var(--fill);padding:4px 12px;border-radius:10px;min-height:48px;grid-column:1}.fld+.fld{margin-top:6px}
+.fld i{font-style:normal;color:var(--soft);font-size:14px;flex:none;width:36px}.fld b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+#swap{grid-column:2;grid-row:1/3}
+.row{display:flex;gap:8px;margin-top:8px}.seg{display:flex;flex:1;background:var(--fill);border-radius:10px;padding:3px}.seg button{flex:1;min-height:44px;font-size:14px;font-weight:600;padding:0 4px;border-radius:8px}.seg [aria-pressed=true]{background:var(--bg);box-shadow:0 1px 3px #0003}
+#sum{display:flex;align-items:center;gap:12px;margin:14px 0 4px}#sum strong{font-size:28px;line-height:1.05;font-weight:800;display:block}#sum span{color:var(--soft);font-size:14px}#sum>div{flex:1}
+.note{background:light-dark(#ffe9b8,#4b3500);padding:10px 12px;border-radius:10px;margin-top:10px;font-size:15px}
+ol{list-style:none;margin:8px 0 0;padding:0}li button.st{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;text-align:left;padding:8px 0;border-radius:0;border-top:1px solid var(--line)}
+.st b{display:block;font-size:17px;line-height:1.2}.st small{font-size:14px;color:var(--soft)}
+.sg{width:30px;height:30px;display:block}
+.foot{font-size:13px;color:var(--soft);margin:14px 0 0}.foot button{min-height:44px;text-decoration:underline;padding:0;font-size:14px;color:var(--ink)}a{color:inherit}
+#guide .big{display:grid;grid-template-columns:46px minmax(0,1fr);gap:12px;align-items:start}#guide .big .sg{width:44px;height:44px}#guide h2{font-size:27px;line-height:1.1;margin:0;font-weight:800}#guide p{margin:4px 0 0;font-size:16px;color:var(--soft)}#guide .nx{margin-top:8px;font-size:15px}
+#guide .row button{flex:1}
+@media(min-width:820px){body{grid-template:auto minmax(0,1fr)/380px minmax(0,1fr)}header{grid-column:1/3}#side{grid-area:2/1;max-height:none;border:0;border-right:1px solid var(--line)}#map{grid-area:2/2}}
+</style>
+<section id="side"><div id="plan">
+<div id="ft"><button class="fld" id="from"><i>From</i><b></b></button><button class="fld" id="to"><i>To</i><b></b></button><button id="swap" aria-label="Swap start and destination"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M7 19V3M3 7l4-4 4 4M15 3v16M11 15l4 4 4-4"/></svg></button></div>
+<div class="row"><div class="seg" id="lvl" role="group" aria-label="Hardest trail you want"></div></div>
+<div class="row"><div class="seg" id="mode" role="group" aria-label="Route style"><button data-v="fast">Fastest</button><button data-v="easy">Gentlest</button></div></div>
+<div id="res" aria-live="polite"></div>
+<p class="foot"><span id="stat"></span> <button id="cls">Change what's closed</button><br>Planning help only. Signs, ropes and ski patrol always win. Times leave out lift lines. Map data © OpenStreetMap contributors (ODbL); terrain from USGS 3DEP and Mapterhorn.</p>
+</div><div id="guide" hidden></div></section>
+
+<style>
+dialog{border:0;padding:0;background:var(--bg);color:var(--ink);width:min(560px,100%);max-width:none;height:100%;max-height:none;margin:0 auto}dialog::backdrop{background:#0008}
+@media(min-width:820px){dialog{height:86%;border-radius:16px;margin:auto}}
+dialog>div{display:flex;flex-direction:column;height:100%}dialog .hd{display:flex;gap:8px;padding:12px 16px;align-items:center}dialog .hd h2{font-size:22px;margin:0;flex:1;line-height:1.1}
+#q{width:calc(100% - 32px);margin:0 16px 8px;min-height:50px;border:2px solid var(--line);border-radius:12px;background:var(--bg);padding:0 14px;font-size:18px}
+.body{overflow-y:auto;padding:0 16px 24px;flex:1}.body h3{font-size:15px;color:var(--soft);margin:16px 0 2px;font-weight:600}
+.it{display:flex;align-items:center;gap:12px;width:100%;text-align:left;min-height:50px;border-bottom:1px solid var(--line);border-radius:0;padding:4px 0}.it .sg{width:24px;height:24px;flex:none}.it span{flex:1;font-weight:600}.it small{color:var(--soft);font-size:14px;font-weight:400}
+.pt{display:flex;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}.pt button{flex:1}
+.num{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:12px 0}.num b{display:block;font-size:30px;line-height:1.05;font-weight:800}.num span{color:var(--soft);font-size:14px}
+label.file{display:flex;align-items:center;justify-content:center;min-height:50px;border-radius:10px;cursor:pointer}label.file input{position:absolute;opacity:0;width:1px;height:1px}label.file:focus-within{outline:3px solid var(--b)}
+</style>
+<dialog id="dlg" aria-labelledby="dt"><div><div class="hd"><h2 id="dt"></h2><button class="sec" id="dx">Close</button></div><input id="q" type="search" autocomplete="off" autocapitalize="off" enterkeyhint="go" aria-label="Search"><div class="body" id="db"></div></div></dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="router.js"></script>
+<script src="app.js"></script>
+</body></html>
