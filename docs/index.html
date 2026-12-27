@@ -2,85 +2,109 @@
 <html lang="en"><head><meta charset="utf-8">
 <title>Slope guide</title>
 <meta name="description" content="A 3D ski mountain map with turn-by-turn directions. Pick a resort, say or tap where you are, type where you want to go, and it gives the trails and lifts to take, avoiding closed ones and anything too steep. Shows real terrain, runs and lifts for ten resorts, and reads a GPX ski day for stats. A trail map, slope GPS and route planner for skiers.">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="family-db" content="https://slope-guide-family-default-rtdb.firebaseio.com"><meta name="referrer" content="no-referrer">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><meta name="theme-color" content="#12413c">
 <style>
 @font-face{font-family:Overpass;font-weight:400;font-display:swap;src:url(vendor/overpass-latin-400-normal.woff2) format('woff2')}
 @font-face{font-family:Overpass;font-weight:600;font-display:swap;src:url(vendor/overpass-latin-600-normal.woff2) format('woff2')}
 @font-face{font-family:Overpass;font-weight:800;font-display:swap;src:url(vendor/overpass-latin-800-normal.woff2) format('woff2')}
-
-:root{color-scheme:light dark;--bg:light-dark(#fff,#10211f);--ink:light-dark(#10211f,#f1f6f4);--soft:light-dark(#52625f,#a9bab6);--line:light-dark(#d5dedb,#2d4541);--fill:light-dark(#edf2f0,#1b322e);--top:#12413c;--go:light-dark(#d10f58,#ff5c97);--ongo:light-dark(#fff,#2b0011);--g:light-dark(#1a8f45,#3fca70);--b:light-dark(#1668d6,#6aa8ff);--k:light-dark(#14181d,#fff)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1e1c);--ink:light-dark(#0c1b19,#f3f8f6);--soft:light-dark(#4a5a57,#aebfbb);--line:light-dark(#d8e0dd,#2a413d);--fill:light-dark(#eef3f1,#1a302c);--card:light-dark(#fff,#1f3833);--top:#12413c;--go:light-dark(#c90d53,#ff5c97);--ongo:light-dark(#fff,#2b0011);--g:light-dark(#1a8f45,#3fca70);--b:light-dark(#1668d6,#6aa8ff);--k:light-dark(#14181d,#fff);--lift:#c62f1f;
+--spring:linear(0,.36 12%,.72 24%,.95 37%,1.03 48%,1.035 56%,1.01 74%,1);--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);--sheet:0px;--head:0px}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root.sun{color-scheme:light;--ink:#000;--soft:#24302e;--line:#7f8d89;--fill:#e6ecea;--go:#b0003f}
 *{box-sizing:border-box;min-width:0}html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Overpass,system-ui,sans-serif;overflow:hidden;display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr)}
-button,input,select{font:inherit;color:inherit}button{cursor:pointer;border:0;background:none;min-height:44px;border-radius:10px}
-:focus-visible{outline:3px solid var(--b);outline-offset:2px}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 Overpass,system-ui,sans-serif;overflow:hidden;position:relative}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer;border:0;background:none;min-height:48px;border-radius:14px;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform .12s}button:active{transform:scale(.97)}
+:focus-visible{outline:3px solid var(--b);outline-offset:2px}[hidden]{display:none!important}a{color:inherit}
 .pri{background:var(--go);color:var(--ongo);font-weight:800;padding:0 20px}.sec{background:var(--fill);font-weight:600;padding:0 14px}
+.big1{width:100%;min-height:62px;font-size:20px;border-radius:18px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-</style></head><body>
 
-<style>
-header{background:var(--top);color:#fff;display:flex;align-items:center;gap:8px;padding:6px 12px 6px 16px}
-header h1{font-size:20px;font-weight:800;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#mtn{display:flex;align-items:center;gap:8px;text-align:left;flex:1;padding:0}#mtn small{font-size:13px;opacity:.85;white-space:nowrap}
-#mtn svg{flex:none}#day,#famb{white-space:nowrap;padding:0 14px;background:#ffffff22;font-weight:600}
-</style>
-<header><button id="mtn" aria-haspopup="dialog"><h1 id="mname">Deer Valley</h1><svg width="12" height="8"><path d="M1 1l5 5 5-5" fill="none" stroke="#fff" stroke-width="2"/></svg></button><button id="famb" hidden>Family</button><button id="day">My ski day</button></header>
-
-<style>
-#map{position:relative;overflow:hidden;background:linear-gradient(#8fbbe0,#dcebf5);touch-action:none}
+/* map, edge to edge, with everything else floating on it */
+#map{position:absolute;inset:0;overflow:hidden;background:linear-gradient(#8fbbe0,#dcebf5);touch-action:none}
 #map canvas{position:absolute;inset:0;width:100%;height:100%;display:block}#lab{pointer-events:none}
-#tools{position:absolute;right:10px;top:10px;display:grid;gap:8px}#tools button{width:46px;height:46px;background:#fff;color:#10211f;box-shadow:0 1px 5px #0004;font-weight:800;display:grid;place-items:center}
-#me[aria-pressed=true]{background:#1668d6!important;color:#fff!important}
-#wait{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:#10211f;font-weight:600}
-#pop{position:absolute;left:10px;right:66px;bottom:10px;max-width:380px;background:var(--bg);border-radius:14px;padding:12px;box-shadow:0 3px 16px #0005}#pop b{display:block;font-size:18px;line-height:1.2}#pop span{color:var(--soft);font-size:14px}#pop div{display:flex;gap:8px;margin-top:10px}#pop div button{flex:1;padding:0 8px}
-#hint{position:absolute;left:10px;top:10px;right:66px;background:#fff;color:#10211f;padding:10px 14px;border-radius:12px;font-weight:600;box-shadow:0 1px 5px #0004}
-</style>
-<main id="map"><canvas id="gl" aria-label="3D map of the mountain"></canvas><canvas id="lab"></canvas><div id="wait">Loading the mountain</div>
-<div id="tools"><button id="me" aria-label="Follow my location" title="Follow my location"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="6"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5"/></svg></button><button id="all" aria-label="Show the whole mountain" title="Whole mountain"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M2 8V2h6M14 2h6v6M20 14v6h-6M8 20H2v-6"/></svg></button><button id="tilt" aria-label="Switch between 3D and flat">2D</button><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button></div>
-<div id="hint" hidden></div><div id="pop" hidden></div></main>
+#wait{position:absolute;inset:0 0 var(--sheet);display:grid;place-content:center;justify-items:center;gap:12px;text-align:center;color:#10211f;font-weight:600}
+header{position:absolute;z-index:3;left:12px;right:12px;top:calc(12px + var(--sat));display:flex;gap:8px;align-items:center;pointer-events:none}header>*{pointer-events:auto}
+.pill{background:var(--bg);color:var(--ink);box-shadow:0 2px 10px #0003;border-radius:26px;min-height:52px;display:flex;align-items:center;gap:8px;font-weight:600;padding:0 16px;white-space:nowrap}
+#mtn{margin-right:auto;overflow:hidden}#mtn h1{font-size:18px;font-weight:800;margin:0;overflow:hidden;text-overflow:ellipsis}#mtn svg{flex:none}
+#famb .dot{width:30px;height:30px;font-size:14px;margin-left:-14px;box-shadow:0 0 0 2px var(--bg)}#famb .dot:first-child{margin-left:-6px}
+#menu{width:52px;padding:0;justify-content:center;flex:none}
+#tools{position:absolute;z-index:2;right:12px;top:calc(var(--head) + 12px);display:grid;gap:8px;transition:top .3s}
+#tools button{width:52px;height:52px;background:var(--bg);color:var(--ink);font-weight:800;display:grid;place-items:center;border-radius:26px;box-shadow:0 2px 10px #0003}
+#zoom{display:grid;background:var(--bg);border-radius:26px;box-shadow:0 2px 10px #0003}#tools #zoom button{box-shadow:none;background:none;font-size:22px}
+#tools #me[aria-pressed=true]{background:#1668d6;color:#fff}
+#hint{position:absolute;z-index:2;left:12px;top:calc(var(--say,var(--head)) + 12px);right:76px;background:var(--ink);color:var(--bg);padding:13px 16px;border-radius:16px;font-weight:600;box-shadow:0 4px 18px #0005;animation:drop .4s var(--spring)}
+#pop{position:absolute;z-index:2;left:12px;right:12px;bottom:calc(var(--sheet) + 12px);max-width:440px;background:var(--bg);border-radius:20px;padding:16px;box-shadow:0 6px 28px #0006;animation:rise .35s var(--spring)}#pop b{display:block;font-size:20px;line-height:1.2}#pop span{color:var(--soft);font-size:15px}#pop div{display:flex;gap:8px;margin-top:12px}#pop div button{flex:1;padding:0 8px;min-height:54px}
+@keyframes drop{from{opacity:0;transform:translateY(-14px)}}@keyframes rise{from{opacity:0;transform:translateY(18px)}}@keyframes turn{from{opacity:0;transform:translateX(26px)}}
 
-<style>
-#side{padding:12px 16px max(10px,env(safe-area-inset-bottom));max-height:52vh;overflow-y:auto;overscroll-behavior:contain;border-top:1px solid var(--line)}
-#ft{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:0 6px;align-items:center}
-.fld{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:var(--fill);padding:4px 12px;border-radius:10px;min-height:48px;grid-column:1}.fld+.fld{margin-top:6px}
-.fld i{font-style:normal;color:var(--soft);font-size:14px;flex:none;width:36px}.fld b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
-#swap{grid-column:2;grid-row:1/3}
-.row{display:flex;gap:8px;margin-top:8px}.seg{display:flex;flex:1;background:var(--fill);border-radius:10px;padding:3px}.seg button{flex:1;min-height:44px;font-size:14px;font-weight:600;padding:0 4px;border-radius:8px}.seg [aria-pressed=true]{background:var(--bg);box-shadow:0 1px 3px #0003}
-#sum{display:flex;align-items:center;gap:12px;margin:14px 0 4px}#sum strong{font-size:28px;line-height:1.05;font-weight:800;display:block}#sum span{color:var(--soft);font-size:14px}#sum>div{flex:1}
-.note{background:light-dark(#ffe9b8,#4b3500);padding:10px 12px;border-radius:10px;margin-top:10px;font-size:15px}
-ol{list-style:none;margin:8px 0 0;padding:0}li button.st{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;text-align:left;padding:8px 0;border-radius:0;border-top:1px solid var(--line)}
-.st b{display:block;font-size:17px;line-height:1.2}.st small{font-size:14px;color:var(--soft)}
-.sg{width:30px;height:30px;display:block}
-.foot{font-size:13px;color:var(--soft);margin:14px 0 0}.foot button{min-height:44px;text-decoration:underline;padding:0;font-size:14px;color:var(--ink)}a{color:inherit}
-#guide .big{display:grid;grid-template-columns:46px minmax(0,1fr);gap:12px;align-items:start}#guide .big .sg{width:44px;height:44px}#guide h2{font-size:27px;line-height:1.1;margin:0;font-weight:800}#guide p{margin:4px 0 0;font-size:16px;color:var(--soft)}#guide .nx{margin-top:8px;font-size:15px}
-#guide .row button{flex:1}
-@media(min-width:820px){body{grid-template:auto minmax(0,1fr)/380px minmax(0,1fr)}header{grid-column:1/3}#side{grid-area:2/1;max-height:none;border:0;border-right:1px solid var(--line)}#map{grid-area:2/2}}
-</style>
-<section id="side"><div id="plan">
-<div id="ft"><button class="fld" id="from"><i>From</i><b></b></button><button class="fld" id="to"><i>To</i><b></b></button><button id="swap" aria-label="Swap start and destination"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M7 19V3M3 7l4-4 4 4M15 3v16M11 15l4 4 4-4"/></svg></button></div>
-<div class="row"><div class="seg" id="lvl" role="group" aria-label="Hardest trail you want"></div></div>
-<div class="row"><div class="seg" id="mode" role="group" aria-label="Route style"><button data-v="fast">Fastest</button><button data-v="easy">Gentlest</button></div></div>
+/* the one thing to read while skiing */
+#turn{position:absolute;z-index:4;left:12px;right:12px;top:calc(12px + var(--sat));background:var(--top);color:#fff;border-radius:24px;padding:16px 18px;box-shadow:0 6px 24px #0006;--k:#fff;--g:#4bdc7e;--b:#7db4ff}
+#turn .in1{display:grid;grid-template-columns:58px minmax(0,1fr);gap:14px;align-items:center;animation:turn .35s var(--spring)}#turn .sg{width:58px;height:58px}
+#turn h2{font-size:29px;line-height:1.08;margin:0;font-weight:800;overflow-wrap:break-word}#turn p{margin:5px 0 0;font-size:17px;line-height:1.3;color:#d9e8e4}
+#turn .note{margin:12px 0 0}.sun #turn{background:#000}.sun #turn p{color:#fff}
+.note{background:light-dark(#ffe7ad,#4b3500);color:light-dark(#2b1d00,#ffeec7);padding:12px 14px;border-radius:14px;margin:12px 0 0;font-size:16px;line-height:1.35}
+
+/* drag-up panel */
+#side{position:absolute;z-index:3;left:0;right:0;bottom:0;background:var(--bg);border-radius:26px 26px 0 0;box-shadow:0 -4px 24px #0004;display:flex;flex-direction:column;height:var(--sheet);transition:height .38s var(--spring)}#side.drag{transition:none}
+#grab{flex:none;height:30px;min-height:30px;width:100%;border-radius:26px 26px 0 0;touch-action:none;display:grid;place-items:center;cursor:grab}#grab:active{transform:none}#grab::before{content:"";width:44px;height:5px;border-radius:3px;background:var(--line)}
+#scr{overflow-y:auto;overscroll-behavior:contain;flex:1}#inn{padding:0 16px calc(14px + var(--sab))}
+#ft{display:grid;grid-template-columns:minmax(0,1fr) 52px;background:var(--fill);border-radius:20px;align-items:center;position:relative}
+.fld{display:grid;grid-template-columns:26px minmax(0,1fr);gap:10px;align-items:center;width:100%;text-align:left;padding:4px 0 4px 16px;min-height:56px;border-radius:20px;grid-column:1}.fld:active{transform:none}
+.fld i{width:14px;height:14px;border-radius:50%;background:#1668d6;box-shadow:0 0 0 3px #fff,0 0 0 4px #1668d6;justify-self:center}#to i{border-radius:4px;background:var(--go);box-shadow:0 0 0 3px #fff,0 0 0 4px var(--go)}
+.fld b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;font-size:18px}#to b{font-weight:800}.fld.none b{color:var(--soft)}
+#to::before{content:"";position:absolute;left:28px;right:64px;top:50%;margin-left:26px;border-top:1px solid var(--line)}#swap{grid-column:2;grid-row:1/3;display:grid;place-items:center}
+.chips{display:flex;gap:8px;overflow-x:auto;margin:10px -16px 0;padding:2px 16px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;display:flex;align-items:center;gap:8px;background:var(--fill);border-radius:24px;padding:0 16px;font-weight:600;font-size:16px}.chip .dot{width:30px;height:30px;font-size:14px;margin-left:-8px}.chip .sg{width:22px;height:22px;margin-left:-4px}.chip svg{flex:none}
+#opts{margin-top:10px;display:grid;gap:8px;animation:rise .3s}
+.seg{--n:4;--i:0;position:relative;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));background:var(--fill);border-radius:18px;padding:4px}
+.seg::before{content:"";position:absolute;top:4px;bottom:4px;left:4px;width:calc((100% - 8px)/var(--n));transform:translateX(calc(var(--i)*100%));background:var(--card);border-radius:14px;box-shadow:0 1px 5px #0003;transition:transform .4s var(--spring)}
+.seg button{position:relative;font-size:15px;font-weight:600;padding:6px 2px;color:var(--soft)}.seg [aria-pressed=true]{color:var(--ink);font-weight:800}#lvl button{min-height:66px;display:grid;justify-items:center;align-content:center;gap:4px}#lvl .sg{width:26px;height:26px}
+#sum{display:flex;align-items:flex-end;gap:12px;margin:16px 0 0}#sum strong{font-size:40px;line-height:1;font-weight:800;display:block;font-variant-numeric:tabular-nums}#sum span{color:var(--soft);font-size:16px}#go{margin-top:14px}
+#prof{display:block;width:100%;height:62px;margin-top:12px}
+ol{list-style:none;margin:14px 0 0;padding:0}li{position:relative}li+li::before{content:"";position:absolute;left:18px;top:-9px;height:18px;border-left:3px dotted var(--line)}
+li button.st{display:grid;grid-template-columns:38px minmax(0,1fr);gap:14px;align-items:center;width:100%;text-align:left;padding:11px 0;min-height:64px}li button .sg{width:36px;height:36px}
+.st b{display:block;font-size:18px;line-height:1.2}.st small{font-size:15px;color:var(--soft)}.sg{width:30px;height:30px;display:block}
+.foot{font-size:14px;color:var(--soft);margin:16px 0 0}.foot button{min-height:44px;text-decoration:underline;padding:0;color:var(--ink)}
+.hello h2{font-size:26px;line-height:1.1;margin:2px 0 6px;font-weight:800}.hello p{margin:0 0 12px;color:var(--soft)}.hello{margin-bottom:12px}
+
+/* while guiding */
+#bar{display:flex;gap:4px;margin:2px 0 12px}#bar i{height:7px;border-radius:4px;background:var(--line);min-width:7px;transition:background .3s}#bar i.on{background:var(--go)}#bar i.was{background:var(--soft)}
+#guide .nx{display:grid;grid-template-columns:30px minmax(0,1fr);gap:12px;align-items:center;margin:0 0 12px;font-size:17px}#guide .nx .sg{width:28px;height:28px}
+#guide .row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px}#guide .row+.row{grid-template-columns:repeat(auto-fit,minmax(90px,1fr));margin-top:8px}#guide .row+.row button{font-size:16px;min-height:54px;padding:0 6px}#gb{padding:0 22px;border-radius:18px}#guide .foot{margin-top:10px}
+
+/* dialogs slide up as sheets */
+dialog{border:0;padding:0;background:var(--bg);color:var(--ink);width:100%;max-width:none;height:calc(100% - 28px - var(--sat));max-height:none;margin:auto 0 0;border-radius:26px 26px 0 0;transition:transform .4s var(--spring),overlay .4s allow-discrete,display .4s allow-discrete;transform:translateY(100%)}
+dialog[open]{transform:none}@starting-style{dialog[open]{transform:translateY(60%)}}dialog::backdrop{background:#0009}
+dialog>div{display:flex;flex-direction:column;height:100%}dialog .hd{display:flex;gap:8px;padding:18px 16px 12px;align-items:center}dialog .hd h2{font-size:26px;font-weight:800;margin:0;flex:1;line-height:1.1}
+.in{width:100%;min-height:56px;border:2px solid var(--line);border-radius:16px;background:var(--bg);padding:0 16px;font-size:18px;margin:4px 0 14px}.wide{width:100%;margin-top:10px;min-height:58px;font-size:18px}
+.code{font-size:23px;font-weight:800;text-align:center;background:var(--fill);border-radius:16px;padding:16px 4px;user-select:all;-webkit-user-select:all}
+.mem{display:grid;grid-template-columns:46px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}.mem b,.mem small{display:block}.mem b{font-size:19px}.mem small{color:var(--soft);font-size:15px;line-height:1.3}.mem .pri{min-height:54px;padding:0 24px;font-size:18px}
+.dot{width:44px;height:44px;border-radius:50%;color:#fff;font-weight:800;font-size:19px;display:grid;place-items:center;flex:none}.it .dot{width:32px;height:32px;font-size:15px;flex:none}
+#q{width:calc(100% - 32px);margin:0 16px 8px;min-height:58px;border:2px solid var(--line);border-radius:18px;background:var(--bg);padding:0 16px;font-size:19px}
+.body{overflow-y:auto;padding:0 16px calc(24px + var(--sab));flex:1}.body h3{font-size:16px;color:var(--soft);margin:20px 0 2px;font-weight:600}
+.it{display:flex;align-items:center;gap:14px;width:100%;text-align:left;min-height:60px;border-bottom:1px solid var(--line);border-radius:0;padding:4px 0}.it:active{transform:none;background:var(--fill)}.it .sg{width:30px;height:30px;flex:none}.it span{flex:1;font-weight:600;font-size:18px}.it .dot{flex:none}.it small{color:var(--soft);font-size:15px;font-weight:400}.it>svg.ic{flex:none}
+.pt{display:flex;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}.pt button{flex:1;min-height:54px}
+.num{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin:12px 0}.num b{display:block;font-size:34px;line-height:1.05;font-weight:800}.num span{color:var(--soft);font-size:15px}
+label.file{display:flex;align-items:center;justify-content:center;min-height:58px;border-radius:16px;cursor:pointer}label.file input{position:absolute;opacity:0;width:1px;height:1px}label.file:focus-within{outline:3px solid var(--b)}
+@media(max-width:819px){.guiding header{display:none}}
+@media(max-width:819px) and (max-height:700px){#zoom{display:none}}
+@media(max-width:819px) and (max-height:620px){.guiding #tilt{display:none}}
+@media(min-width:820px){#map{left:400px}header{left:412px}#side{right:auto;width:400px;top:0;height:auto;border-radius:0;box-shadow:none;border-right:1px solid var(--line);padding-top:16px}#grab{display:none}#pop{bottom:12px}#wait{inset:0}#turn{left:412px;right:auto;width:min(460px,calc(100% - 490px));top:76px}dialog{height:86%;width:560px;margin:auto;border-radius:24px}}
+</style></head><body>
+<main id="map"><canvas id="gl" aria-label="3D map of the mountain"></canvas><canvas id="lab"></canvas><div id="wait">Loading the mountain</div>
+<div id="tools"><button id="me" aria-label="Follow my location" title="Follow my location"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="6"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5"/></svg></button><button id="all" aria-label="Show the whole mountain" title="Whole mountain"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M2 20l7-13 4 7 2-3 7 9z"/></svg></button><button id="tilt" aria-label="Switch between 3D and flat">2D</button><div id="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button></div></div>
+<div id="hint" role="status" hidden></div><div id="pop" hidden></div></main>
+<header><button id="mtn" class="pill" aria-haspopup="dialog"><h1 id="mname">Deer Valley</h1><svg width="12" height="8"><path d="M1 1l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button><button id="famb" class="pill" aria-haspopup="dialog" hidden></button><button id="menu" class="pill" aria-label="Menu" aria-haspopup="dialog"><svg width="22" height="22" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M3 5h16M3 11h16M3 17h16"/></svg></button></header>
+<div id="turn" aria-live="assertive" hidden></div>
+<section id="side" aria-label="Your trip"><button id="grab" aria-label="Make the panel bigger or smaller"></button><div id="scr"><div id="inn"><div id="plan">
+<div class="hello" id="hello" hidden><h2>Where do you want to ski?</h2><p>Turn on your location, then pick a place, lift, trail or person.</p><button class="pri big1" id="hm">Use my location</button></div>
+<div id="ft"><button class="fld" id="from" aria-label="Start"><i></i><b></b></button><button class="fld" id="to" aria-label="Destination"><i></i><b></b></button><button id="swap" aria-label="Swap start and destination"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M7 19V3M3 7l4-4 4 4M15 3v16M11 15l4 4 4-4"/></svg></button></div>
+<div class="chips" id="chips"></div>
+<div id="opts" hidden><div class="seg" id="lvl" role="group" aria-label="Hardest trail you want"></div><div class="seg" id="mode" style="--n:2" role="group" aria-label="Route style"><button data-v="fast">Fastest</button><button data-v="easy">Gentlest</button></div></div>
 <div id="res" aria-live="polite"></div>
 <p class="foot"><span id="stat"></span> <span id="offl"></span> <button id="cls">Change what's closed</button><br>Planning help only. Signs, ropes and ski patrol always win. Times leave out lift lines. Map data © OpenStreetMap contributors (ODbL); terrain from USGS 3DEP and Mapterhorn.</p>
-</div><div id="guide" hidden></div></section>
-
-<style>
-dialog{border:0;padding:0;background:var(--bg);color:var(--ink);width:min(560px,100%);max-width:none;height:100%;max-height:none;margin:0 auto}dialog::backdrop{background:#0008}
-@media(min-width:820px){dialog{height:86%;border-radius:16px;margin:auto}}
-dialog>div{display:flex;flex-direction:column;height:100%}dialog .hd{display:flex;gap:8px;padding:12px 16px;align-items:center}dialog .hd h2{font-size:22px;margin:0;flex:1;line-height:1.1}
-.in{width:100%;min-height:50px;border:2px solid var(--line);border-radius:12px;background:var(--bg);padding:0 14px;font-size:18px;margin:4px 0 12px}.wide{width:100%;margin-top:8px}
-.code{font-size:22px;font-weight:800;letter-spacing:.5px;text-align:center;background:var(--fill);border-radius:10px;padding:12px 4px;user-select:all;-webkit-user-select:all}
-.mem{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.mem b,.mem small{display:block}.mem small{color:var(--soft);font-size:14px}
-.dot{width:32px;height:32px;border-radius:50%;color:#fff;font-weight:800;display:grid;place-items:center;flex:none}.it .dot{flex:none;width:24px;height:24px;font-size:13px}
-#q{width:calc(100% - 32px);margin:0 16px 8px;min-height:50px;border:2px solid var(--line);border-radius:12px;background:var(--bg);padding:0 14px;font-size:18px}
-.body{overflow-y:auto;padding:0 16px 24px;flex:1}.body h3{font-size:15px;color:var(--soft);margin:16px 0 2px;font-weight:600}
-.it{display:flex;align-items:center;gap:12px;width:100%;text-align:left;min-height:50px;border-bottom:1px solid var(--line);border-radius:0;padding:4px 0}.it .sg{width:24px;height:24px;flex:none}.it span{flex:1;font-weight:600}.it small{color:var(--soft);font-size:14px;font-weight:400}
-.pt{display:flex;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}.pt button{flex:1}
-.num{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:12px 0}.num b{display:block;font-size:30px;line-height:1.05;font-weight:800}.num span{color:var(--soft);font-size:14px}
-label.file{display:flex;align-items:center;justify-content:center;min-height:50px;border-radius:10px;cursor:pointer}label.file input{position:absolute;opacity:0;width:1px;height:1px}label.file:focus-within{outline:3px solid var(--b)}
-</style>
+</div><div id="guide" hidden></div></div></div></section>
 <dialog id="dlg" aria-labelledby="dt"><div><div class="hd"><h2 id="dt"></h2><button class="sec" id="dx">Close</button></div><input id="q" type="search" autocomplete="off" autocapitalize="off" enterkeyhint="go" aria-label="Search"><div class="body" id="db"></div></div></dialog>
 
 <script src="vendor/three.min.js"></script>

@@ -5,7 +5,7 @@ Goal: on any Ikon Pass mountain, open a 3D model, know where the skier is (GPS o
 ## Layout
 
 - `docs/` is the whole site, plain files with no bundler
-  - `index.html`: markup and styles
+  - `index.html`: markup and styles. On phones the map fills the screen and `#side` is a drag-up panel with three heights (`snap('peek'|'half'|'full')` in app.js); `fit()` measures it and `lens()` shifts the camera so routes stay in the visible part of the map. From 820px wide it is a fixed sidebar. While guiding, `#turn` shows the current step and any warning
   - `router.js`: route finding, no page code, also loads in Node
   - `app.js`: 3D map, search, guide, GPS, closures, GPX stats
   - `family.js`: family groups, encryption and syncing, no page code, also loads in Node. The screens for it are in `app.js`

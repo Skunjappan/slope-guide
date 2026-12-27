@@ -2,7 +2,6 @@
 const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 // lat, lon only used to spot which mountain a recording or position belongs to
 const MTNS=[['deer-valley','Deer Valley','Utah',40.612,-111.482],['snowbird','Snowbird','Utah',40.569,-111.65],['snowmass','Snowmass','Colorado',39.186,-106.95],['copper','Copper Mountain','Colorado',39.485,-106.16],['steamboat','Steamboat','Colorado',40.455,-106.77],['jackson-hole','Jackson Hole','Wyoming',43.59,-110.85],['big-sky','Big Sky','Montana',45.284,-111.41],['crystal','Crystal Mountain','Washington',46.93,-121.49],['killington','Killington and Pico','Vermont',43.62,-72.8],['tremblant','Tremblant','Quebec',46.21,-74.58]];
-const START={'deer-valley':['Silver Lake Lodge','East Village base']};
 const LV=['','Green','Blue','Double blue','Black','Double black'],COL=['#1a8f45','#1a8f45','#1668d6','#1668d6','#14181d','#14181d'];
 const S={id:'deer-valley',from:null,to:null,max:2,mode:'fast',over:{},guide:-1};   // over: {mountain:{name:true|false}} closures the person changed
 let M,R,route,steps=[],track=null,picking=null,gps=null,loadNo=0;
@@ -29,13 +28,15 @@ function boot3d(){
   scene=new THREE.Scene;cam=new THREE.PerspectiveCamera(42,1,30,60000);
   ctl=new THREE.MapControls(cam,gl);ctl.enableDamping=false;ctl.maxPolarAngle=1.42;ctl.minDistance=350;ctl.maxDistance=22000;ctl.screenSpacePanning=false;
   ctl.addEventListener('change',()=>{dirty=1});ctl.addEventListener('start',()=>{fly=null});
-  const ro=new ResizeObserver(()=>{const w=mapEl.clientWidth,h=mapEl.clientHeight;if(!w||!h)return;ren.setSize(w,h,false);const d=Math.min(devicePixelRatio||1,2);lab.width=w*d;lab.height=h*d;cam.aspect=w/h;cam.updateProjectionMatrix();dirty=1});ro.observe(mapEl);
+  const ro=new ResizeObserver(()=>{const w=mapEl.clientWidth,h=mapEl.clientHeight;if(!w||!h)return;ren.setSize(w,h,false);const d=Math.min(devicePixelRatio||1,2);lab.width=w*d;lab.height=h*d;cam.aspect=w/h;lens();dirty=1});ro.observe(mapEl);
   let dn=null;gl.addEventListener('pointerdown',e=>{dn=dn?{x:1e6}:{x:e.clientX,y:e.clientY,t:Date.now()}});gl.addEventListener('pointercancel',()=>{dn=null});
   gl.addEventListener('pointerup',e=>{const d=dn;dn=null;if(d&&Math.hypot(e.clientX-d.x,e.clientY-d.y)<9&&Date.now()-d.t<600)tap(e)});
   const loop=()=>{requestAnimationFrame(loop);
     if(fly){const t=Math.min(1,(performance.now()-fly.t0)/fly.ms),k=t<.5?2*t*t:1-2*(1-t)**2;cam.position.lerpVectors(fly.p0,fly.p1,k);ctl.target.lerpVectors(fly.q0,fly.q1,k);if(t>=1)fly=null;ctl.update();dirty=1}
-    if(dirty&&M){dirty=0;const w=Math.max(5,Math.min(60,cam.position.distanceTo(ctl.target)*.0032));for(const m of mats)m.uniforms.w.value=w*m.k;ren.render(scene,cam);labels()}};loop();
+    if(dirty&&M){dirty=0;const w=Math.max(5,Math.min(60,cam.position.distanceTo(ctl.target)*.0032*Math.min(1,460/mapEl.clientHeight)));for(const m of mats)m.uniforms.w.value=w*m.k;ren.render(scene,cam);labels()}};loop();
 }
+const wide=matchMedia('(min-width:820px)');let cover=0,lid=0; // pixels hidden by the panel below and the bar above
+function lens(){const w=mapEl.clientWidth,h=mapEl.clientHeight;if(!cam||!w||!h)return;cam.setViewOffset(w,h,wide.matches?0:32,(cover-lid)/2,w,h);dirty=1}
 // flat ribbons that hug the snow and keep a readable width at any zoom
 function ribbon(lines,k,o={}){
   const P=[],F=[],C=[],T=[],I=[];let n=0;
@@ -87,7 +88,7 @@ function frame(ns,pad=1.25){
   const b=new THREE.Box3;ns.forEach(i=>b.expandByPoint(V(M.nodes[i][0],M.nodes[i][1])));const c=b.getCenter(new THREE.Vector3),s=b.getSize(new THREE.Vector3),flat=$('tilt').textContent=='3D';
   // look uphill, so the mountain stands in front of you
   const lo=ns.reduce((a,i)=>M.nodes[i][2]<M.nodes[a][2]?i:a,ns[0]),hi=ns.reduce((a,i)=>M.nodes[i][2]>M.nodes[a][2]?i:a,ns[0]);let dx=M.nodes[lo][0]-M.nodes[hi][0],dy=M.nodes[lo][1]-M.nodes[hi][1];const l=Math.hypot(dx,dy)||1;dx/=l;dy/=l;
-  const f=Math.tan(cam.fov*Math.PI/360),R0=Math.max(Math.hypot(s.x,s.z)/2/Math.min(1,cam.aspect*1.05),s.y*.9,160),D=Math.max(600,R0/f*pad*.82);
+  const hh=mapEl.clientHeight,sh=Math.max(.25,(hh-cover-lid)/hh),f=Math.tan(cam.fov*Math.PI/360)*sh,R0=Math.max(Math.hypot(s.x,s.z)/2/Math.min(1,cam.aspect/sh*(wide.matches?1.05:.86)),s.y*.9,160),D=Math.max(600,R0/f*pad*.82);
   const e=flat?1.5:.72,dir=flat?new THREE.Vector3(0,Math.sin(e),Math.cos(e)):new THREE.Vector3(dx*Math.cos(e),Math.sin(e),-dy*Math.cos(e));
   flyTo(c,c.clone().add(dir.multiplyScalar(D)))}
 const whole=()=>frame(M.lifts.flatMap(l=>l.p),1);
@@ -99,20 +100,22 @@ function labels(){
   const far=cam.position.distanceTo(ctl.target),box=[],put=(p,txt,st,force)=>{
     const v=p.clone().project(cam);if(v.z>1)return;const x=(v.x+1)/2*W,y=(1-v.y)/2*h;if(x<-20||x>W+20||y<-20||y>h+20)return;
     cx.font=`${st.b||600} ${st.s||13}px Overpass,sans-serif`;const w=cx.measureText(txt).width+(st.bg?12:4),hh=(st.s||13)+(st.bg?8:4),r=[x-w/2,y-hh-(st.up||4),w,hh];
-    if(!force){if(r[0]<2||r[0]+w>W-2||r[1]<2)return;for(const q of box)if(r[0]<q[0]+q[2]+4&&q[0]<r[0]+w+4&&r[1]<q[1]+q[3]+2&&q[1]<r[1]+hh+2)return;if(!seen(p))return}
+    if(!force){if(r[0]<2||r[0]+w>W-2||r[1]<lid)return;for(const q of box)if(r[0]<q[0]+q[2]+4&&q[0]<r[0]+w+4&&r[1]<q[1]+q[3]+2&&q[1]<r[1]+hh+2)return;if(!seen(p))return}
     box.push(r);if(st.bg){cx.fillStyle=st.bg;cx.beginPath();if(cx.roundRect)cx.roundRect(...r,5);else cx.rect(...r);cx.fill();if(st.bd){cx.strokeStyle=st.bd;cx.lineWidth=1.5;cx.stroke()}}
     cx.textAlign='center';cx.textBaseline='middle';if(!st.bg){cx.lineWidth=3.5;cx.lineJoin='round';cx.strokeStyle='#ffffffee';cx.strokeText(txt,x,r[1]+hh/2+1)}cx.fillStyle=st.c;cx.fillText(txt,x,r[1]+hh/2+1)};
   const at=(i,u)=>V(M.nodes[i][0],M.nodes[i][1],u);
   const pin=(xy,col,t)=>{const p=V(xy[0],xy[1],6),v=p.clone().project(cam);if(v.z>1)return;const x=(v.x+1)/2*W,y=(1-v.y)/2*h;cx.fillStyle=col;cx.strokeStyle='#fff';cx.lineWidth=3;cx.beginPath();cx.arc(x,y,9,0,7);cx.fill();cx.stroke();if(t)put(p,t,{bg:col,c:'#fff',s:14,b:800,up:14},1)};
-  if(S.to&&!S.to.fam)pin(xyOf(S.to,1),'#12413c',S.to.n);for(const f of fam.members.values()){const a=fam.age(f),q=famXY(f);if(q&&a<7200)pin(q,a>180?'#5b666b':famCol(f),a>180?`${f.n}, ${ago(a)}`:f.n)}if(S.from)pin(xyOf(S.from),'#1668d6',gps&&gps.on?'You':'Start');
+  faces=[];const face=(xy,col,t,f)=>{const p=V(xy[0],xy[1],6),v=p.clone().project(cam);if(v.z>1)return;const x=(v.x+1)/2*W,y=(1-v.y)/2*h;cx.fillStyle=col;cx.strokeStyle='#fff';cx.lineWidth=3;cx.beginPath();cx.arc(x,y,16,0,7);cx.fill();cx.stroke();cx.fillStyle='#fff';cx.font='800 16px Overpass,sans-serif';cx.textAlign='center';cx.textBaseline='middle';cx.fillText([...f.n][0]||'?',x,y+1);faces.push([x,y,f]);put(p,t,{bg:col,c:'#fff',s:15,b:800,up:22},1)};
+  if(S.to&&!S.to.fam)pin(xyOf(S.to,1),'#12413c',S.to.n);for(const f of fam.members.values()){const a=fam.age(f),q=famXY(f);if(q&&a<7200)face(q,a>180?'#5b666b':famCol(f),a>180?`${f.n}, ${ago(a)}`:f.n,f)}if(S.from)pin(xyOf(S.from),'#1668d6',gps&&gps.on?'You':'Start');
   if(picking)pin(picking.xy,'#c67600','');
   if(steps.length)steps.forEach((s,i)=>{const m=s.k=='lift'?liftPts({p:[s.nodes.at(-2),s.nodes.at(-1)]})[15]:at(s.nodes[s.nodes.length>>1],8);put(m,s.name||'Cut across',{bg:'#e0115f',c:'#fff',s:S.guide==i?16:13,b:800})});
   M.lifts.forEach((l,i)=>{if(far<9000||/gondola/.test(l.t))put(liftPts(l)[15],l.n.replace(/ Express$/,''),{bg:'#fff',bd:opt.liftClosed(i)?'#9a9fa3':'#c62f1f',c:opt.liftClosed(i)?'#6b7175':'#a3200f',s:13})});
   if(far<7000)M.places.forEach(p=>put(V(p.x,p.y,8),p.n,{bg:'#12413c',c:'#fff',s:13}));
   if(far<3800)for(const[n,ix]of R.names){let b=ix[0];for(const i of ix)if(M.runs[i].p.length>M.runs[b].p.length)b=i;const r=M.runs[b];put(at(r.p[r.p.length>>1],5),n,{c:opt.runClosed(b)?'#66737c':['','#0f6e33','#0d4fa8','#0d4fa8','#14181d','#14181d'][r.d],s:13})}
 }
+let faces=[];
 function tap(e){
-  if(!M)return;const r=gl.getBoundingClientRect(),rc=new THREE.Raycaster;rc.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),cam);
+  if(!M)return;const r=gl.getBoundingClientRect(),hit=faces.find(q=>Math.hypot(q[0]-e.clientX+r.left,q[1]-e.clientY+r.top)<30);if(hit&&$('hint').hidden){popFam(hit[2]);return}const rc=new THREE.Raycaster;rc.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),cam);
   const t=rc.intersectObject(terr)[0];if(!t){closePop();return}showPop(t.point.x+M.cx,-t.point.z+M.cy)}
 const closePop=()=>{picking=null;$('pop').hidden=true;$('hint').hidden=true;dirty=1};
 function describe(x,y){let b=null,bd=1e9;M.runs.forEach((r,i)=>r.p.forEach(n=>{const d=Math.hypot(M.nodes[n][0]-x,M.nodes[n][1]-y);if(r.n&&d<bd){bd=d;b=r}}));let l=null,ld=1e9,w='';M.lifts.forEach(f=>f.p.forEach((n,e)=>{const d=Math.hypot(M.nodes[n][0]-x,M.nodes[n][1]-y);if(d<ld){ld=d;l=f;w=e?'Top':'Bottom'}}));
@@ -122,6 +125,8 @@ function showPop(x,y){
   el.innerHTML=`<b>${esc(q.n)}</b><span>${q.d?LV[q.d]+' trail, ':''}${(ft(H(x,y))).toLocaleString()} ft up${q.m>400?', off the marked trails':''}</span><div><button class="pri" id="ph">I'm here</button><button class="sec" id="pg">Go here</button><button class="sec" id="px" aria-label="Close">Close</button></div>`;
   const spot={k:'xy',n:q.n,xy:[Math.round(x),Math.round(y)]};
   $('ph').onclick=()=>{closePop();stopGps();setFrom(spot)};$('pg').onclick=()=>{closePop();S.to=spot;S.guide=-1;plan(1)};$('px').onclick=closePop;dirty=1}
+
+function popFam(f){const el=$('pop');el.hidden=false;el.innerHTML=`<b>${esc(f.n)}</b><span>${esc(famWhere(f))}, ${ago(fam.age(f))}</span><div><button class="pri" id="pg">Go to ${esc(f.n)}</button><button class="sec" id="px">Close</button></div>`;$('pg').onclick=()=>{closePop();goTo(f)};$('px').onclick=closePop}
 
 /* ---------- places, trails and lifts as start or finish ---------- */
 const opt={get max(){return S.max},get mode(){return S.mode},
@@ -147,11 +152,26 @@ function plan(move){
   if(S.from&&S.to){route=R.route(new Map(nodesOf(S.from)),new Set(nodesOf(S.to,1)),opt);if(route)steps=R.steps(route.path)}
   if(S.guide>=steps.length)S.guide=-1;
   $('from').lastElementChild.textContent=S.from?S.from.n:'Where are you?';$('to').lastElementChild.textContent=S.to?S.to.n:'Where to?';
-  $('lvl').innerHTML=[[1,'Green'],[2,'Blue'],[4,'Black'],[5,'Any']].map(([v,t])=>`<button data-v="${v}" aria-pressed="${S.max==v}">${v==1?'Green only':v==5?'Anything':'Up to '+t.toLowerCase()}</button>`).join('');
-  document.querySelectorAll('#mode button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v==S.mode));
+  $('from').classList.toggle('none',!S.from);$('to').classList.toggle('none',!S.to);
+  for(const[id,v]of[['lvl',S.max],['mode',S.mode]])[...$(id).children].forEach((b,i)=>{const on=b.dataset.v==v;b.setAttribute('aria-pressed',on);if(on)$(id).style.setProperty('--i',i)});
+  chips();
   drawResult();drawRoute();save();
   if(move){if(steps.length)frame(steps.flatMap(s=>s.nodes));else if(S.from||S.to){dirty=1}}
 }
+// shortcuts under the trip: your level, your people, then the usual places
+const ic=d=>`<svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+const IC={food:'M7 3v18M4 3v6a3 3 0 0 0 6 0V3M17 21v-8M17 13c-3 0-3-10 0-10z',home:'M3 12l9-8 9 8M6 10v10h12V10',tap:'M12 21s7-6.5 7-12a7 7 0 0 0-14 0c0 5.500 7 12 7 12zM12 11.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z',people:'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-4 3-6 7-6s7 2 7 6M16 3.500a4 4 0 0 1 0 7M18 15.500c2.500.8 4 2.700 4 5.500',chart:'M3 20l5-9 4 5 4-9 5 13',rope:'M4 4v17M20 4v17M4 8c5 6 11 6 16 0M4 13c5 6 11 6 16 0',sun:'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM12 1v2M12 21v2M1 12h2M21 12h2M4 4l1.500 1.500M18.500 18.500L20 20M20 4l-1.500 1.500M5.500 18.500L4 20'};
+let optsOpen=null; // null: show the choices until there is a route, then tuck them away
+function chips(){if(!M)return;const F=famRows(),el=$('chips'),x=el.scrollLeft,o=optsOpen==null?!S.picked&&!(S.from&&S.to):optsOpen;$('opts').hidden=!o;
+  el.innerHTML=`<button class="chip" id="pref" aria-expanded="${o}">${sign('run',S.max)}${['','Green only','Up to blue','','Up to black','Anything'][S.max]}${S.mode=='easy'?', gentle':''}</button>`+F.map(r=>`<button class="chip" data-f="${esc(r.f.id)}">${famDot(r.f)}${esc(r.n)}</button>`).join('')+`<button class="chip" data-q="lunch">${ic(IC.food)}Lodges</button><button class="chip" data-q="base">${ic(IC.home)}Base areas</button><button class="chip" id="onmap">${ic(IC.tap)}Pick on map</button>`;
+  el.scrollLeft=x;$('pref').onclick=()=>{optsOpen=!o;chips()};$('onmap').onclick=()=>{snap('peek');say('Tap where you want to go',30000)};
+  el.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{const f=fam.members.get(b.dataset.f);if(f)goTo(f)});el.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>pick('to',b.dataset.q))}
+// the climb and drop of the whole trip, coloured like the trail signs
+function profile(){let x=0;const P=[];let lo=1e9,hi=-1e9;for(const s of steps){const k=s.k=='lift'?.35:1,p=[];s.nodes.forEach((n,i)=>{const a=M.nodes[n];if(i){const b=M.nodes[s.nodes[i-1]];x+=Math.hypot(a[0]-b[0],a[1]-b[1])*k}p.push([x,a[2]]);lo=Math.min(lo,a[2]);hi=Math.max(hi,a[2])});P.push([s,p])}
+  const X=v=>(v/(x||1)*400).toFixed(1),Y=v=>(56-(v-lo)/Math.max(60,hi-lo)*50).toFixed(1);
+  return`<svg id="prof" viewBox="0 0 400 62" preserveAspectRatio="none" aria-hidden="true">${P.map(([s,p])=>{const c=s.k=='lift'?'var(--lift)':['var(--soft)','var(--g)','var(--b)','var(--b)','var(--k)','var(--k)'][s.d],l=p.map(q=>X(q[0])+' '+Y(q[1])).join('L');return`<path d="M${X(p[0][0])} 62L${l}L${X(p.at(-1)[0])} 62z" fill="${c}" opacity=".2"/><path d="M${l}" fill="none" stroke="${c}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`}).join('')}</svg>`}
+let shown=0;
+function count(n){const el=$('mins'),a=shown;shown=n;if(calm||!a||a==n)return;const t0=performance.now(),go=()=>{if($('mins')!=el)return;const t=Math.min(1,(performance.now()-t0)/450),k=1-(1-t)**3;el.textContent=Math.round(a+(n-a)*k);if(t<1)requestAnimationFrame(go)};go()}
 const act=(s,i)=>s.k=='lift'?`Ride ${s.name}`:s.k=='link'?'Cut across':i&&steps[i-1].k=='lift'?`Ski ${s.name}`:!i||s.dir=='straight'?(i?`Continue onto ${s.name}`:`Ski ${s.name}`):{'keep left':'Keep left onto','keep right':'Keep right onto',left:'Turn left onto',right:'Turn right onto','hard left':'Sharp left onto','hard right':'Sharp right onto'}[s.dir]+' '+s.name;
 const off=(s,i)=>i&&steps[i-1].k=='lift'&&s.k!='lift'?({straight:'Go straight off the lift',left:'Left off the lift',right:'Right off the lift','keep left':'Bear left off the lift','keep right':'Bear right off the lift','hard left':'Double back left off the lift','hard right':'Double back right off the lift'}[s.dir]):'';
 const meta=(s,i)=>s.k=='lift'?`${ft(s.dz).toLocaleString()} ft up, ${mins(s.t)}`:[off(s,i),`${dist(s.l)}, head${i?'ing':''} ${s.way}`].filter(Boolean).join('. ')+(s.dz<-15?`, ${ft(s.dz).toLocaleString()} ft down`:'')+(s.u?'. Not listed in the resort report, so check it is open':'');
@@ -164,26 +184,30 @@ function warn(hard){
 // how far to believe the closures behind this route
 const fromToday=()=>!!M.status&&new Date(M.status).toDateString()==new Date().toDateString();
 const trust=()=>[famNote(),oldClosures()].filter(Boolean).join(' ');
-const oldClosures=()=>!M.status?`No closures are loaded for ${M.name} and its routes have not been checked. Look at the trail map and signs before you follow this.`:fromToday()?'':`Closures are from ${new Date(M.status).toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'})}, not today. Check the resort report and signs before you follow this.`;
+const oldClosures=()=>!M.status?`No closures are loaded for ${M.name} and its routes have not been checked. Look at the trail map and signs before you follow this.`:fromToday()?'':`Closures are from ${new Date(M.status).toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'})}, not today. Check signs and the resort report first.`;
 function drawResult(){
-  const el=$('res');$('plan').hidden=S.guide>=0;$('guide').hidden=S.guide<0;
+  const el=$('res');screen();$('hello').hidden=!!(S.from||S.to)||!canGps();
   if(!S.from||!S.to){el.innerHTML='';return}
   if(!route){el.innerHTML=`<p class="note">No mapped way from ${esc(S.from.n)} to ${esc(S.to.n)}. It may be hike-to terrain, or a link is missing from the map. Try a lift near it.</p>`;return}
   if(!steps.length){el.innerHTML='<p class="note">You are already there.</p>';return}
   const T=steps.reduce((a,s)=>a+s.t,0),D=steps.reduce((a,s)=>a+(s.k=='lift'?0:s.l),0),nl=steps.filter(s=>s.k=='lift').length,hard=Math.max(0,...steps.map(s=>s.d));
   const note=warn(hard),old=trust();
-  el.innerHTML=(note?`<p class="note">${esc(note)}</p>`:'')+(old?`<p class="note">${esc(old)}</p>`:'')+`<div id="sum"><div><strong>${mins(T).replace('about ','')}</strong><span>${nl} lift${nl==1?'':'s'}, ${dist(D)} of skiing${hard?', hardest is '+LVN[hard]:''}</span></div>${route.blocked?'':'<button class="pri" id="go">Guide me</button>'}</div><ol>`+
+  el.innerHTML=(note?`<p class="note">${esc(note)}</p>`:'')+`<div id="sum"><div><strong>${T<60?'Under 1 min':`<span id="mins" style="all:unset">${Math.round(T/60)}</span> min`}</strong><span>${nl} lift${nl==1?'':'s'}, ${dist(D)} of skiing${hard?', hardest is '+LVN[hard]:''}</span></div></div>${route.blocked?'':'<button class="pri big1" id="go">Guide me</button>'}${old?`<p class="note">${esc(old)}</p>`:''}${profile()}<ol>`+
     steps.map((s,i)=>`<li><button class="st" data-i="${i}">${sign(s.k,s.d)}<span><b>${esc(act(s,i))}</b><small>${esc(meta(s,i))}</small></span></button></li>`).join('')+'</ol>';
-  if($('go'))$('go').onclick=()=>guide(0);el.querySelectorAll('.st').forEach(b=>b.onclick=()=>{frame(steps[b.dataset.i].nodes,1.5)})}
+  if($('mins'))count(Math.round(T/60));if($('go'))$('go').onclick=()=>guide(0);el.querySelectorAll('.st').forEach(b=>b.onclick=()=>{if(sheet=='full')snap('half');frame(steps[b.dataset.i].nodes,1.5)})}
+// which of the two screens is up: planning or guiding
+function screen(){const g=S.guide>=0;$('plan').hidden=g;$('guide').hidden=!g;$('turn').hidden=!g;document.body.classList.toggle('guiding',g);if(g!=screen.was){screen.was=g;snap('half')}else fit()}
 function guide(i){
-  S.guide=i;save();awake();const el=$('guide');$('plan').hidden=i>=0;el.hidden=i<0;drawRoute();if(i<0){frame(steps.flatMap(s=>s.nodes));return}
-  const s=steps[i],n=steps[i+1];frame(s.nodes,1.45);$('side').scrollTop=0;
-  const w=warn(Math.max(0,...steps.map(s=>s.d)))||trust();
-  el.innerHTML=(w?`<p class="note" style="margin:0 0 10px">${esc(w)}</p>`:'')+`<div class="big">${sign(s.k,s.d)}<div><h2>${esc(act(s,i))}</h2><p>${esc((!i&&S.from.lift?`Stay on ${S.from.lift} to the top. `:'')+meta(s,i))}</p></div></div><p class="nx">${n?'Then: '+esc(act(n,i+1)):'Then you are at '+esc(S.to.n)+'.'}</p>
-  <div class="row"><button class="sec" id="gb">${i?'Back':'End'}</button><button class="pri" id="gn">${n?'Next step':'Finish'}</button></div>
-  <div class="row"><button class="sec" id="gl2">I'm lost</button><button class="sec" id="gc">${s.k=='link'?'All steps':"It's closed"}</button>${i?'<button class="sec" id="ge">All steps</button>':''}</div>`;
-  $('gb').onclick=()=>guide(i-1);$('gn').onclick=()=>guide(n?i+1:-1);$('gl2').onclick=()=>pick('from');if($('ge'))$('ge').onclick=()=>guide(-1);
-  $('gc').onclick=()=>{if(s.k=='link')return guide(-1);const v=S.over[S.id]=S.over[S.id]||{};if(s.k=='lift')v['l:'+s.name]=true;else for(const i of s.runs||[])if(M.runs[i].n==s.name)v['p:'+i]=true;drawRuns();
+  const moved=S.guide!=i;S.guide=i;save();awake();const el=$('guide');if(i<0){screen();drawRoute();if(steps.length)frame(steps.flatMap(s=>s.nodes));return}
+  const s=steps[i],n=steps[i+1],w=[warn(Math.max(0,...steps.map(s=>s.d))),famNote()].filter(Boolean).join(' '),old=oldClosures();
+  $('turn').innerHTML=`<div class="in1">${sign(s.k,s.d)}<div><h2>${esc(act(s,i))}</h2><p>${esc((!i&&S.from.lift?`Stay on ${S.from.lift} to the top. `:'')+meta(s,i))}</p></div></div>`+(w?`<p class="note">${esc(w)}</p>`:'');
+  el.innerHTML=`<div id="bar" role="img" aria-label="Step ${i+1} of ${steps.length}">${steps.map((s,k)=>`<i class="${k<i?'was':k==i?'on':''}" style="flex:${Math.max(20,s.t)}"></i>`).join('')}</div>
+  <div class="nx">${n?sign(n.k,n.d)+`<span>Then ${esc(act(n,i+1).replace(/^./,c=>c.toLowerCase()))}</span>`:sign('place')+`<span>Then you are at ${esc(S.to.n)}</span>`}</div>
+  <div class="row"><button class="sec" id="gb">${i?'Back':'End'}</button><button class="pri big1" id="gn">${n?'Next step':'Finish'}</button></div>
+  <div class="row"><button class="sec" id="gl2">I'm lost</button>${s.k=='link'?'':'<button class="sec" id="gc">It\'s closed</button>'}<button class="sec" id="ge">All steps</button></div>${old?`<p class="foot">${esc(old)}</p>`:''}`;
+  screen();drawRoute();frame(s.nodes,1.45);$('scr').scrollTop=0;if(moved&&navigator.vibrate)navigator.vibrate(60);
+  $('gb').onclick=()=>guide(i-1);$('gn').onclick=()=>guide(n?i+1:-1);$('gl2').onclick=()=>pick('from');$('ge').onclick=()=>guide(-1);
+  if($('gc'))$('gc').onclick=()=>{const v=S.over[S.id]=S.over[S.id]||{};if(s.k=='lift')v['l:'+s.name]=true;else for(const i of s.runs||[])if(M.runs[i].n==s.name)v['p:'+i]=true;drawRuns();
     const a=M.nodes[s.nodes[0]];S.from={k:'xy',n:describe(a[0],a[1]).n,xy:[a[0],a[1]]};S.guide=-1;plan(1);resume(1)}}
 
 /* ---------- keep the screen on while guiding ---------- */
@@ -213,7 +237,7 @@ let onQ=null;
 function dialog(t,ph){$('dt').textContent=t;$('q').hidden=!ph;$('q').value='';if(ph)$('q').placeholder=ph;$('db').scrollTop=0;onQ=null;if(!$('dlg').open)$('dlg').showModal();if(ph)$('q').focus()}
 $('dx').onclick=()=>$('dlg').close();$('q').oninput=()=>onQ&&onQ();$('q').onkeydown=e=>{if(e.key=='Enter'){const b=$('db').querySelector('.it');if(b&&$('q').value){e.preventDefault();b.click()}}};
 $('dlg').addEventListener('click',e=>{if(e.target==$('dlg'))$('dlg').close()});
-function pick(w){
+function pick(w,q0=''){
   dialog(w=='from'?'Where are you?':'Where do you want to go?',w=='from'?'Nearest trail sign or lift':'Lodge, lift or trail');const all=[...(w=='to'?famRows():[]),...catalog()];let open=null;
   const done=p=>{$('dlg').close();if(w=='from'){stopGps();setFrom(p)}else{S.to=p;S.guide=-1;plan(1)}};
   onQ=()=>{
@@ -228,11 +252,11 @@ function pick(w){
     if(q&&!L.length)h+=`<p class="note">Nothing here called “${esc(raw)}”. Check the spelling, or tap it on the map.</p>`;
     if(q)h+=L.map(row).join('');else for(const[k,t]of[['fam','Family'],['place','Places'],['lift','Lifts'],['run','Trails']]){const g=L.filter(a=>a.k==k);if(g.length)h+=`<h3>${t}</h3>`+g.map(row).join('')}
     el.innerHTML=h;
-    if($('bm'))$('bm').onclick=()=>{$('dlg').close();say(w=='from'?'Tap where you are':'Tap where you want to go',30000)};
+    if($('bm'))$('bm').onclick=()=>{$('dlg').close();snap('peek');say(w=='from'?'Tap where you are':'Tap where you want to go',30000)};
     if($('bg'))$('bg').onclick=()=>{$('dlg').close();startGps()};
     el.querySelectorAll('.it[data-i]').forEach(b=>b.onclick=()=>{const a=all[b.dataset.i];if(a.k=='fam'){const t=famSpot(a.f);if(t)done(t);return}if(a.k=='place')return done({k:'place',v:a.n,n:a.n});if(w=='to')return done({k:a.k,v:a.n,n:a.n});open=open==a?null:a;const y=el.scrollTop;onQ();el.scrollTop=y});
     el.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{const p=b.dataset.p;done({k:open.k,v:open.n,part:p,n:(p=='mid'?'Middle':p=='top'?'Top':'Bottom')+' of '+open.n})})};
-  onQ()}
+  if(q0)$('q').value=q0;onQ();if(q0)$('q').blur()}
 
 /* ---------- live GPS, only where the browser hands a position to this page ---------- */
 let gpsNo=false;const canGps=()=>!gpsNo&&'geolocation'in navigator&&self===top;
@@ -303,7 +327,9 @@ function chase(){
   const far=Math.hypot(t.xy[0]-S.to.xy[0],t.xy[1]-S.to.xy[1]);if(far<60&&t.lift==S.to.lift||Date.now()-chased<15000)return;
   const g=S.guide>=0;if(g&&!(gps&&gps.on))return; // stepping by hand: do not throw away their place in the list
   chased=Date.now();S.to=t;S.guide=-1;plan(0);resume(g)}
-const fam=new Family(DBURL,{getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v),removeItem:k=>localStorage.removeItem(k)},()=>{dirty=1;chase();if($('dlg').open&&$('dt').textContent=='Family'&&fam.joined)family()});
+const fam=new Family(DBURL,{getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v),removeItem:k=>localStorage.removeItem(k)},()=>{dirty=1;famBtn();if(M&&S.guide<0)chips();chase();if($('dlg').open&&$('dt').textContent=='Family'&&fam.joined)family()});
+function goTo(f){const t=famSpot(f);if(!t)return;S.to=t;S.guide=-1;chased=Date.now();snap('half');plan(1);if(!gps)startGps()}
+function famBtn(){const L=[...fam.members.values()].slice(0,3);$('famb').setAttribute('aria-label','Family');$('famb').innerHTML=L.length?L.map(famDot).join(''):ic(IC.people)+'Family'}
 const invite=()=>`${location.origin}${location.pathname}#family=${fam.s.code}`;
 function family(msg,code=''){
   const y=$('dlg').open&&$('dt').textContent=='Family'?$('db').scrollTop:0;if(!$('dlg').open||$('dt').textContent!='Family')dialog('Family');const el=$('db'),note=msg?`<p class="note">${esc(msg)}</p>`:'';
@@ -323,7 +349,7 @@ function family(msg,code=''){
     <h3>You are ${esc(fam.s.name)}</h3><button class="sec wide" id="fh">${fam.sharing?'Stop sharing my location':'Share my location again'}</button><button class="sec wide" id="fl">Leave this group</button>
     <p class="foot">Your location is sent only while this page is open with the screen on. With the phone locked, they see your last place and how old it is.</p>`;
   el.scrollTop=y;
-  el.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{const f=fam.members.get(b.dataset.f),t=f&&famSpot(f);if(!t)return;$('dlg').close();S.to=t;S.guide=-1;chased=Date.now();plan(1);if(!gps)startGps()});
+  el.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{const f=fam.members.get(b.dataset.f),t=f&&famSpot(f);if(!t)return;$('dlg').close();goTo(f)});
   $('fi').onclick=async()=>{const text=`Join our family on the ski map. Code: ${fam.s.code}`;try{if(navigator.share)await navigator.share({title:'Slope guide',text,url:invite()});else{await navigator.clipboard.writeText(text+' '+invite());$('fi').textContent='Copied'}}catch(x){if(x.name!='AbortError')$('fi').textContent='Copy the code above'}};
   $('fh').onclick=async()=>{const on=!fam.sharing;const p=fam.share(on);sync();const ok=await p;family(!on&&ok===false?'Sharing has stopped, but there is no signal to remove your last place. It fades from the map after 2 hours.':'')};
   $('fl').onclick=async()=>{const ok=await fam.leave();sync();family(ok?'You left the group.':'You left, but there was no signal to remove your last place. It fades from the map after 2 hours.')}}
@@ -331,7 +357,7 @@ function family(msg,code=''){
 function invited(){if(!/family=/.test(location.hash))return;const c=Family.clean(location.hash);history.replaceState(null,'',location.pathname+location.search);
   if(!c)family('That invite link is not complete. Ask for it again, or type the code.');else if(!(fam.joined&&fam.s.code==c))family('',c)}
 function startFamily(){
-  if(!DBURL)return;$('famb').hidden=false;$('famb').onclick=()=>M&&family();
+  if(!DBURL)return;famBtn();$('famb').hidden=false;$('famb').onclick=()=>M&&family();
   if(fam.joined){fam.open();sync()}invited();addEventListener('hashchange',invited);
   setInterval(()=>{if(fam.members.size){dirty=1;if($('dlg').open&&$('dt').textContent=='Family'&&fam.joined&&!$('fj'))family()}},20000)}
 
@@ -386,7 +412,6 @@ async function load(id,first){
     m.cx=g.x0+g.w*g.cell/2;m.cy=g.y0+g.h*g.cell/2;m.rp=[];m.lp=[];M=m;R=new Router(m);
     if(!first||S.id!=id){S.from=S.to=null;S.guide=-1}S.id=id;
     if(!valid(S.from))S.from=null;if(!valid(S.to))S.to=null;
-    if(first&&!S.from&&!S.to&&START[id])[S.from,S.to]=START[id].map(n=>place(n)&&{k:'place',v:n,n});
     const day0=m.status&&new Date(m.status),same=fromToday();
     $('stat').innerHTML=m.status?`${same?'Closures are from this morning\'s':'<b>Closures are old:</b> from the '+day0.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})}${same?'':' '}${same?' 7:54 am':'7:54 am'} <a href="https://report.mtnfeed.com/deervalley.html" target="_blank" rel="noopener">Deer Valley report</a>.`:'No closures loaded here, so every lift and trail counts as open.';
     buildWorld(tex);w.hidden=true;const gi=S.guide;S.guide=-1;ren.setSize(mapEl.clientWidth,mapEl.clientHeight,false);
@@ -401,14 +426,34 @@ async function keep(id){const el=$('offl');el.textContent='Saving for offline us
     if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});if(S.id==id)el.textContent='Saved for use without signal.'}catch{if(S.id==id)el.textContent='Not saved, so this needs signal.'}}
 
 /* ---------- wiring ---------- */
-$('mtn').onclick=mountains;$('me').onclick=()=>{if(!M)return;if(!canGps()){say('Location is turned off for this page. Allow it in your browser settings, then reload.');return}if(gps&&gps.on){const[x,y]=xyOf(S.from),q=V(x,y);flyTo(q,q.clone().add(cam.position.clone().sub(ctl.target).setLength(1800)))}else startGps()};$('day').onclick=()=>M&&day();$('from').onclick=()=>M&&pick('from');$('to').onclick=()=>M&&pick('to');$('cls').onclick=()=>M&&closures();
+// the panel: small, middle or tall. Drag the handle, or tap it.
+let sheet='half';
+const tall=()=>innerHeight-76,mid=()=>Math.min($('inn').offsetHeight+30,Math.round(innerHeight*(S.guide>=0?.6:.54))),low=()=>S.guide>=0?Math.min(mid(),Math.round($('gn').getBoundingClientRect().bottom-$('inn').getBoundingClientRect().top)+44):Math.min(mid(),Math.round($('ft').getBoundingClientRect().bottom-$('inn').getBoundingClientRect().top)+46);
+function fit(){const h=wide.matches?0:sheet=='full'?tall():sheet=='peek'?low():mid(),head=wide.matches?64:S.guide>=0?$('turn').offsetTop+$('turn').offsetHeight:$('mtn').getBoundingClientRect().bottom,r=document.documentElement.style;
+  r.setProperty('--sheet',h+'px');r.setProperty('--head',head+'px');r.setProperty('--say',(S.guide>=0?$('turn').offsetTop+$('turn').offsetHeight:head)+'px');const c=Math.min(h,innerHeight*.6),l=S.guide>=0&&wide.matches?$('turn').offsetTop+$('turn').offsetHeight:head;if(c!=cover||l!=lid){cover=c;lid=l;lens()}}
+function snap(to){sheet=to;fit()}
+{let y0=0,h0=0,t0=0,y1=0,on=false;const g=$('grab'),side=$('side');
+  g.onpointerdown=e=>{on=true;g.setPointerCapture(e.pointerId);y0=y1=e.clientY;h0=side.offsetHeight;t0=performance.now();side.classList.add('drag')};
+  g.onpointermove=e=>{if(!on)return;y1=e.clientY;document.documentElement.style.setProperty('--sheet',Math.max(90,Math.min(tall(),h0+y0-y1))+'px')};
+  const end=()=>{if(!on)return;on=false;side.classList.remove('drag');const d=y0-y1,v=d/(performance.now()-t0),O=['peek','half','full'],H=[low(),mid(),tall()];
+    if(Math.abs(d)<8)return snap(sheet=='half'?'full':'half'); // a tap
+    let k=H.reduce((b,h,i)=>Math.abs(h-h0-d)<Math.abs(H[b]-h0-d)?i:b,0);if(Math.abs(v)>.45){const c=O.indexOf(sheet);k=Math.max(0,Math.min(2,c+Math.sign(v)))}snap(O[k])};
+  g.onpointerup=end;g.onpointercancel=end;g.onkeydown=e=>{const k={ArrowUp:1,ArrowDown:-1}[e.key];if(k){e.preventDefault();const O=['peek','half','full'];snap(O[Math.max(0,Math.min(2,O.indexOf(sheet)+k))])}else if(e.key=='Enter'||e.key==' '){e.preventDefault();snap(sheet=='half'?'full':'half')}}}
+const io=new ResizeObserver(()=>fit());io.observe($('inn'));io.observe($('turn'));addEventListener('resize',fit);
+$('lvl').innerHTML=[[1,'Green'],[2,'Blue'],[4,'Black'],[5,'Any']].map(([v,t])=>`<button data-v="${v}" aria-label="${v==1?'Green only':v==5?'Any trail':'Up to '+t.toLowerCase()}">${sign('run',v)}${t}</button>`).join('');
+$('hm').onclick=()=>M&&startGps();
+const sunny=()=>document.documentElement.classList.toggle('sun',!!S.sun);
+function menu(){dialog('Menu');const row=(id,i,t,s='')=>`<button class="it" id="${id}">${ic(IC[i])}<span>${t}</span><small>${s}</small></button>`;
+  $('db').innerHTML=row('m1','chart','My ski day','Stats from Slopes')+row('m2','rope',"What's closed")+row('m3','home','Change mountain',esc(M.name))+row('m4','sun','Bright sun mode',S.sun?'On':'Off')+'<p class="foot">Bright sun mode uses black on white with stronger lines, for when the screen is hard to read.</p>';
+  $('m1').onclick=()=>day();$('m2').onclick=closures;$('m3').onclick=mountains;$('m4').onclick=()=>{S.sun=!S.sun;save();sunny();menu()}}
+$('mtn').onclick=mountains;$('me').onclick=()=>{if(!M)return;if(!canGps()){say('Location is turned off for this page. Allow it in your browser settings, then reload.');return}if(gps&&gps.on){const[x,y]=xyOf(S.from),q=V(x,y);flyTo(q,q.clone().add(cam.position.clone().sub(ctl.target).setLength(1800)))}else startGps()};$('menu').onclick=()=>M&&menu();$('from').onclick=()=>M&&pick('from');$('to').onclick=()=>M&&pick('to');$('cls').onclick=()=>M&&closures();
 $('swap').onclick=()=>{[S.from,S.to]=[S.to,S.from];plan(1)};
-$('lvl').onclick=e=>{const b=e.target.closest('button');if(b){S.max=+b.dataset.v;plan(1)}};$('mode').onclick=e=>{const b=e.target.closest('button');if(b){S.mode=b.dataset.v;plan(1)}};
+$('lvl').onclick=e=>{const b=e.target.closest('button');if(b){S.max=+b.dataset.v;S.picked=true;plan(1)}};$('mode').onclick=e=>{const b=e.target.closest('button');if(b){S.mode=b.dataset.v;plan(1)}};
 $('all').onclick=()=>M&&whole();$('tilt').onclick=()=>{if(!M)return;const t=$('tilt');t.textContent=t.textContent=='2D'?'3D':'2D';steps.length?frame((S.guide>=0?[steps[S.guide]]:steps).flatMap(s=>s.nodes)):whole()};
 const zoom=k=>{const d=cam.position.clone().sub(ctl.target).multiplyScalar(k);if(d.length()>350&&d.length()<22000)flyTo(ctl.target.clone(),ctl.target.clone().add(d))};$('zin').onclick=()=>zoom(.6);$('zout').onclick=()=>zoom(1.6);
-const start=()=>{Object.assign(S,store.get()||{});if(!MTNS.some(m=>m[0]==S.id))S.id='deer-valley';
+const start=()=>{Object.assign(S,store.get()||{});if(!MTNS.some(m=>m[0]==S.id))S.id='deer-valley';sunny();fit();
   if(!self.THREE||!THREE.MapControls){$('wait').textContent='The 3D part did not load. Check your signal and reload.';return}
   try{boot3d()}catch{$('wait').textContent='This browser cannot draw the 3D map.';return}load(S.id,1).then(()=>{if(M){pickUp();startFamily()}});if(document.fonts)document.fonts.ready.then(()=>{dirty=1})};
 start();
-self.__sg={S,fam,get gps(){return gps},get ride(){return ride},get M(){return M},get steps(){return steps},get route(){return route},coords,toXY,analyse,readGpx,describe};
+self.__sg={S,fam,go(a,b){S.from={k:'place',v:a,n:a};S.to={k:'place',v:b,n:b};S.guide=-1;plan(1)},snap,get gps(){return gps},get ride(){return ride},get M(){return M},get steps(){return steps},get route(){return route},coords,toXY,analyse,readGpx,describe};
 }
