@@ -412,8 +412,8 @@ async function load(id,first){
     m.cx=g.x0+g.w*g.cell/2;m.cy=g.y0+g.h*g.cell/2;m.rp=[];m.lp=[];M=m;R=new Router(m);
     if(!first||S.id!=id){S.from=S.to=null;S.guide=-1}S.id=id;
     if(!valid(S.from))S.from=null;if(!valid(S.to))S.to=null;
-    const day0=m.status&&new Date(m.status),same=fromToday();
-    $('stat').innerHTML=m.status?`${same?'Closures are from this morning\'s':'<b>Closures are old:</b> from the '+day0.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})}${same?'':' '}${same?' 7:54 am':'7:54 am'} <a href="https://report.mtnfeed.com/deervalley.html" target="_blank" rel="noopener">Deer Valley report</a>.`:'No closures loaded here, so every lift and trail counts as open.';
+    const day0=m.status&&new Date(m.status),same=fromToday(),at=day0&&day0.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/Denver'}).toLowerCase();
+    $('stat').innerHTML=m.status?`${same?'Closures are from today\'s':'<b>Closures are old:</b> from the '+day0.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})}${same?'':' '}${same?' '+at:at} <a href="https://report.mtnfeed.com/deervalley.html" target="_blank" rel="noopener">Deer Valley report</a>.${m.note?' '+esc(m.note):''}`:'No closures loaded here, so every lift and trail counts as open.';
     buildWorld(tex);w.hidden=true;const gi=S.guide;S.guide=-1;ren.setSize(mapEl.clientWidth,mapEl.clientHeight,false);
     const k=calm;whole();if(fly){cam.position.copy(fly.p1);ctl.target.copy(fly.q1);fly=null;ctl.update()}
     keep(id);plan(1);drawTrack();if(gi>=0&&gi<steps.length&&!route.blocked)guide(gi)

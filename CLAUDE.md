@@ -12,7 +12,7 @@ Goal: on any Ikon Pass mountain, open a 3D model, know where the skier is (GPS o
   - `sw.js`: offline copy. Run `npm run stamp` after any change in `docs/` outside `data/`, or phones keep the old version; `npm test` checks this
   - `vendor/`: three.js r128, MapControls and the Overpass font, kept locally for offline use
   - `data/<id>.json` and `.jpg`: one mountain each
-- `pipeline/`: `fetch.sh` downloads sources, `build.py` writes `docs/data/`, `status_dv.py` holds Deer Valley ratings and closures
+- `pipeline/`: `fetch.sh` downloads sources, `build.py` writes `docs/data/`, `status_dv.py` holds Deer Valley ratings and closures, `apply_status.py` puts them into the data without a rebuild
 - `pipeline/family-rules.json`: security rules for the Firebase database
 - `tests/`: `family.js` (sharing and privacy; `node tests/family.js serve` runs the site with a made-up family), `connectivity.js` (can every lift reach every lift), `routes.js` (prints real routes to eyeball), `gps.js` (fake skier in Chrome)
 
@@ -42,7 +42,7 @@ A family code makes both the room address and an AES key (HKDF), so the Firebase
 ## Known limits
 
 - A web page cannot send location with the phone locked or the app in the background. Family then see the last place and its age
-- Closures are fixed at Dec 26, 2026, 7:54 am. "Upper", "Mid" and "Lower" status is split by elevation, which is approximate. Only Deer Valley has any
+- Closures are updated by hand: edit `pipeline/status_dv.py` (statuses, `CLOSED`, `AS_OF`, `NOTE`), then run `python3 pipeline/apply_status.py` and the tests. A status the report does not explain counts as closed. "Upper", "Mid" and "Lower" status is split by elevation, which is approximate. Only Deer Valley has any
 - Not mapped at Deer Valley: Ottobahn, Four Ply, Gumby Glade, DT's Trees, Son of Rattler, Short Line, Pirate King, Deertrail
 - Offline works only after a mountain has been opened once with signal and the footer says it is saved. iPhones may clear it after a while unused
 

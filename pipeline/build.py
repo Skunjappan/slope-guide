@@ -2,7 +2,7 @@ import json,re,sys,base64,math,os
 import numpy as np, cv2
 from scipy.spatial import cKDTree
 from scipy.ndimage import map_coordinates
-from status_dv import T,CLOSED
+from status_dv import T,CLOSED,AS_OF,NOTE
 HERE=os.path.dirname(os.path.abspath(__file__))
 OUT=os.path.join(HERE,'..','docs','data')
 M=[('deer-valley','deer-valley','Deer Valley','Utah'),('snowbird','snowbird','Snowbird','Utah'),('aspen-snowmass','snowmass','Snowmass','Colorado'),
@@ -191,7 +191,7 @@ def one(slug,id,name,region):
     k=((sh-.35)/.85).clip(0,1)[...,None]; img=shc*(1-k)+snow*k; tr3=(pd*(1-k)+pine*k)*(1+nzv[...,None]*.10); img=img*(1-tree[...,None])+tr3*tree[...,None]
     cv2.imwrite(f'{OUT}/{id}.jpg',cv2.cvtColor(img.clip(0,255).astype(np.uint8),cv2.COLOR_RGB2BGR),[cv2.IMWRITE_JPEG_QUALITY,80])
     zone=int(meta['crs'][-2:]); o=dict(id=id,name=name,region=region,utm=[zone,*meta['origin']],grid=dict(x0=round(x0,2),y0=round(y0,2),cell=round(cell,4),w=W,h=Hh,z0=zmin,b64=base64.b64encode(g16.tobytes()).decode()),
-      nodes=[[round(a),round(b_),round(c_)] for a,b_,c_ in N],runs=R,lifts=L,links=[list(k) for k in links],places=P,status='2026-12-26T07:54:00-07:00' if dv else None)
+      nodes=[[round(a),round(b_),round(c_)] for a,b_,c_ in N],runs=R,lifts=L,links=[list(k) for k in links],places=P,status=AS_OF if dv else None,**({'note':NOTE} if dv and NOTE else {}))
     json.dump(o,open(f'{OUT}/{id}.json','w'),separators=(',',':'),ensure_ascii=False)
     print(id,'nodes',len(N),'runs',len(R),'named',len({r['n'] for r in R}),'lifts',len(L),'links',len(links),'grid',W,Hh,round(cell,1),os.path.getsize(f'{OUT}/{id}.json')//1000,'KB',os.path.getsize(f'{OUT}/{id}.jpg')//1000,'KB tex; places',[q['n'] for q in P])
 for m in M:

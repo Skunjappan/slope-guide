@@ -1,5 +1,5 @@
 // Offline copy. The site's own files are cached as one matching set; VERSION is stamped by `npm run stamp`.
-const VERSION='d668b54e95',SHELL='sg-shell-'+VERSION,DATA='sg-data';
+const VERSION='92cd0f1012',SHELL='sg-shell-'+VERSION,DATA='sg-data';
 const FILES=['./','router.js','family.js','app.js','manifest.webmanifest','icon.png','vendor/three.min.js','vendor/OrbitControls.js','vendor/overpass-latin-400-normal.woff2','vendor/overpass-latin-600-normal.woff2','vendor/overpass-latin-800-normal.woff2'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(SHELL).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('sg-shell-')&&k!=SHELL).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
