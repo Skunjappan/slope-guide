@@ -16,4 +16,10 @@ A 3D ski map with turn-by-turn directions. Say where you are, type where you wan
 
 Location only works over https (or localhost).
 
+## Family sharing
+
+1. At console.firebase.google.com create a project (the free Spark plan is enough), then Build, Realtime Database, Create database, locked mode.
+2. In its Rules tab paste `pipeline/family-rules.json` and publish.
+3. Put the database address in `<meta name="family-db" content="">` in `docs/index.html`, run `npm run stamp`, and push.
+
 Planning help only. Signs, ropes and ski patrol always win.

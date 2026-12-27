@@ -1,0 +1,16 @@
+{
+  "rules": {
+    "g": {
+      "$room": {
+        ".read": "$room.length == 32",
+        "$member": {
+          ".write": "$room.length == 32 && $member.length == 16",
+          ".validate": "newData.hasChildren(['c', 't'])",
+          "c": { ".validate": "newData.isString() && newData.val().length < 800" },
+          "t": { ".validate": "newData.val() == now" },
+          "$other": { ".validate": false }
+        }
+      }
+    }
+  }
+}

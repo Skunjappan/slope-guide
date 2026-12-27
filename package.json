@@ -4,7 +4,7 @@
   "scripts": {
     "start": "npx --yes http-server docs -p 8080 -c-1",
     "stamp": "node tests/stamp.js --write",
-    "test": "node tests/stamp.js && node tests/connectivity.js && node tests/routes.js",
+    "test": "node tests/stamp.js && node tests/family.js && node tests/connectivity.js && node tests/routes.js",
     "test:gps": "node tests/gps.js docs"
   },
   "devDependencies": { "puppeteer-core": "^24.0.0" }

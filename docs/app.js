@@ -104,7 +104,7 @@ function labels(){
     cx.textAlign='center';cx.textBaseline='middle';if(!st.bg){cx.lineWidth=3.5;cx.lineJoin='round';cx.strokeStyle='#ffffffee';cx.strokeText(txt,x,r[1]+hh/2+1)}cx.fillStyle=st.c;cx.fillText(txt,x,r[1]+hh/2+1)};
   const at=(i,u)=>V(M.nodes[i][0],M.nodes[i][1],u);
   const pin=(xy,col,t)=>{const p=V(xy[0],xy[1],6),v=p.clone().project(cam);if(v.z>1)return;const x=(v.x+1)/2*W,y=(1-v.y)/2*h;cx.fillStyle=col;cx.strokeStyle='#fff';cx.lineWidth=3;cx.beginPath();cx.arc(x,y,9,0,7);cx.fill();cx.stroke();if(t)put(p,t,{bg:col,c:'#fff',s:14,b:800,up:14},1)};
-  if(S.to)pin(xyOf(S.to,1),'#12413c',S.to.n);if(S.from)pin(xyOf(S.from),'#1668d6',gps?'You':'Start');
+  if(S.to&&!S.to.fam)pin(xyOf(S.to,1),'#12413c',S.to.n);for(const f of fam.members.values()){const a=fam.age(f),q=famXY(f);if(q&&a<7200)pin(q,a>180?'#5b666b':famCol(f),a>180?`${f.n}, ${ago(a)}`:f.n)}if(S.from)pin(xyOf(S.from),'#1668d6',gps&&gps.on?'You':'Start');
   if(picking)pin(picking.xy,'#c67600','');
   if(steps.length)steps.forEach((s,i)=>{const m=s.k=='lift'?liftPts({p:[s.nodes.at(-2),s.nodes.at(-1)]})[15]:at(s.nodes[s.nodes.length>>1],8);put(m,s.name||'Cut across',{bg:'#e0115f',c:'#fff',s:S.guide==i?16:13,b:800})});
   M.lifts.forEach((l,i)=>{if(far<9000||/gondola/.test(l.t))put(liftPts(l)[15],l.n.replace(/ Express$/,''),{bg:'#fff',bd:opt.liftClosed(i)?'#9a9fa3':'#c62f1f',c:opt.liftClosed(i)?'#6b7175':'#a3200f',s:13})});
@@ -130,6 +130,7 @@ const opt={get max(){return S.max},get mode(){return S.mode},
 const place=n=>M.places.find(p=>p.n==n);
 function valid(p){return p&&(p.k=='xy'||p.k=='place'&&place(p.v)||p.k=='lift'&&M.lifts.some(l=>l.n==p.v)||p.k=='run'&&R.names.has(p.v))}
 function nodesOf(p,end){
+  if(p.k=='xy'&&p.lift){const l=M.lifts.find(l=>l.n==p.lift);if(l)return[end?l.p[1]:[l.p[1],0]]}
   if(p.k=='xy'){const z=H(...p.xy);if(end){const s=[];M.nodes.forEach((n,i)=>s.push([Math.hypot(n[0]-p.xy[0],n[1]-p.xy[1]),i]));s.sort((a,b)=>a[0]-b[0]);return s.filter((q,i)=>i<1||i<8&&q[0]<Math.max(45,s[0][0]+15)).map(q=>q[1])}return[...R.near(...p.xy,z).map]}
   if(p.k=='place')return place(p.v).p.map(i=>end?i:[i,3]);
   if(p.k=='lift'){const l=M.lifts.find(l=>l.n==p.v),i=l.p[p.part=='top'?1:0];return[end?i:[i,0]]}
@@ -162,7 +163,8 @@ function warn(hard){
   return note}
 // how far to believe the closures behind this route
 const fromToday=()=>!!M.status&&new Date(M.status).toDateString()==new Date().toDateString();
-const trust=()=>!M.status?`No closures are loaded for ${M.name} and its routes have not been checked. Look at the trail map and signs before you follow this.`:fromToday()?'':`Closures are from ${new Date(M.status).toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'})}, not today. Check the resort report and signs before you follow this.`;
+const trust=()=>[famNote(),oldClosures()].filter(Boolean).join(' ');
+const oldClosures=()=>!M.status?`No closures are loaded for ${M.name} and its routes have not been checked. Look at the trail map and signs before you follow this.`:fromToday()?'':`Closures are from ${new Date(M.status).toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'})}, not today. Check the resort report and signs before you follow this.`;
 function drawResult(){
   const el=$('res');$('plan').hidden=S.guide>=0;$('guide').hidden=S.guide<0;
   if(!S.from||!S.to){el.innerHTML='';return}
@@ -177,7 +179,7 @@ function guide(i){
   S.guide=i;save();awake();const el=$('guide');$('plan').hidden=i>=0;el.hidden=i<0;drawRoute();if(i<0){frame(steps.flatMap(s=>s.nodes));return}
   const s=steps[i],n=steps[i+1];frame(s.nodes,1.45);$('side').scrollTop=0;
   const w=warn(Math.max(0,...steps.map(s=>s.d)))||trust();
-  el.innerHTML=(w?`<p class="note" style="margin:0 0 10px">${esc(w)}</p>`:'')+`<div class="big">${sign(s.k,s.d)}<div><h2>${esc(act(s,i))}</h2><p>${esc(meta(s,i))}</p></div></div><p class="nx">${n?'Then: '+esc(act(n,i+1)):'Then you are at '+esc(S.to.n)+'.'}</p>
+  el.innerHTML=(w?`<p class="note" style="margin:0 0 10px">${esc(w)}</p>`:'')+`<div class="big">${sign(s.k,s.d)}<div><h2>${esc(act(s,i))}</h2><p>${esc((!i&&S.from.lift?`Stay on ${S.from.lift} to the top. `:'')+meta(s,i))}</p></div></div><p class="nx">${n?'Then: '+esc(act(n,i+1)):'Then you are at '+esc(S.to.n)+'.'}</p>
   <div class="row"><button class="sec" id="gb">${i?'Back':'End'}</button><button class="pri" id="gn">${n?'Next step':'Finish'}</button></div>
   <div class="row"><button class="sec" id="gl2">I'm lost</button><button class="sec" id="gc">${s.k=='link'?'All steps':"It's closed"}</button>${i?'<button class="sec" id="ge">All steps</button>':''}</div>`;
   $('gb').onclick=()=>guide(i-1);$('gn').onclick=()=>guide(n?i+1:-1);$('gl2').onclick=()=>pick('from');if($('ge'))$('ge').onclick=()=>guide(-1);
@@ -190,7 +192,7 @@ async function awake(){const want=S.guide>=0&&document.visibilityState=='visible
   if(!want){const l=lock;lock=null;if(l)l.release().catch(()=>{});return}
   if(lock||!navigator.wakeLock)return;lock={release:async()=>{}};
   try{const l=await navigator.wakeLock.request('screen');if(S.guide<0){lock=null;l.release();return}lock=l;l.addEventListener('release',()=>{if(lock==l)lock=null})}catch{lock=null}} // refused in low power mode
-document.addEventListener('visibilitychange',awake);
+document.addEventListener('visibilitychange',()=>{awake();if(document.visibilityState=='visible')fam.wake()});
 
 /* ---------- search ---------- */
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f'’.]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
@@ -212,23 +214,23 @@ function dialog(t,ph){$('dt').textContent=t;$('q').hidden=!ph;$('q').value='';if
 $('dx').onclick=()=>$('dlg').close();$('q').oninput=()=>onQ&&onQ();$('q').onkeydown=e=>{if(e.key=='Enter'){const b=$('db').querySelector('.it');if(b&&$('q').value){e.preventDefault();b.click()}}};
 $('dlg').addEventListener('click',e=>{if(e.target==$('dlg'))$('dlg').close()});
 function pick(w){
-  dialog(w=='from'?'Where are you?':'Where do you want to go?',w=='from'?'Nearest trail sign or lift':'Lodge, lift or trail');const all=catalog();let open=null;
+  dialog(w=='from'?'Where are you?':'Where do you want to go?',w=='from'?'Nearest trail sign or lift':'Lodge, lift or trail');const all=[...(w=='to'?famRows():[]),...catalog()];let open=null;
   const done=p=>{$('dlg').close();if(w=='from'){stopGps();setFrom(p)}else{S.to=p;S.guide=-1;plan(1)}};
   onQ=()=>{
     const raw=$('q').value,ll=coords(raw),el=$('db');let q=clean(raw),L=all;
     if(ll){const xy=toXY(...ll),ok=inside(xy);el.innerHTML=ok?`<button class="it">${sign('place')}<span>Use this position<br><small>${esc(describe(...xy).n)}</small></span></button>`:`<p class="note">That position is not on ${esc(M.name)}.</p>`;if(ok)el.firstChild.onclick=()=>done({k:'xy',n:describe(...xy).n,xy});return}
     if(/^(lunch|food|eat|bathroom|restroom|lodge|restaurant)s?$/.test(q))L=all.filter(a=>a.k=='place'&&!/summit|station/i.test(a.n));
     else if(/^(base|bottom|home|village|car|parking)$/.test(q))L=all.filter(a=>a.k=='place'&&/base|village|center/i.test(a.n));
-    else if(q)L=all.map(a=>[score(q,a.n)+(a.k=='place'?3:a.k=='lift'?2:0),a]).filter(a=>a[0]>4).sort((a,b)=>b[0]-a[0]).slice(0,40).map(a=>a[1]);
-    const row=(a,i)=>`<button class="it" data-i="${all.indexOf(a)}">${sign(a.k,a.d)}<span>${esc(a.n)}</span><small>${esc(a.sub)}</small></button>`+(open==a?`<div class="pt">${(a.k=='lift'?[['bottom','At the bottom'],['top','At the top']]:[['top','Top'],['mid','Middle'],['bottom','Bottom']]).map(([v,t])=>`<button class="${v=='top'&&a.k=='run'||v=='bottom'&&a.k=='lift'?'pri':'sec'}" data-p="${v}">${t}</button>`).join('')}</div>`:'');
+    else if(q)L=all.map(a=>[score(q,a.n)+(a.k=='fam'?5:a.k=='place'?3:a.k=='lift'?2:0),a]).filter(a=>a[0]>4).sort((a,b)=>b[0]-a[0]).slice(0,40).map(a=>a[1]);
+    const row=(a,i)=>`<button class="it" data-i="${all.indexOf(a)}">${a.k=='fam'?famDot(a.f):sign(a.k,a.d)}<span>${esc(a.n)}</span><small>${esc(a.sub)}</small></button>`+(open==a?`<div class="pt">${(a.k=='lift'?[['bottom','At the bottom'],['top','At the top']]:[['top','Top'],['mid','Middle'],['bottom','Bottom']]).map(([v,t])=>`<button class="${v=='top'&&a.k=='run'||v=='bottom'&&a.k=='lift'?'pri':'sec'}" data-p="${v}">${t}</button>`).join('')}</div>`:'');
     let h='';if(!q){h+=`<button class="it" id="bm">${sign('link')}<span>Tap it on the map</span></button>`;if(w=='from'&&canGps())h+=`<button class="it" id="bg">${sign('link')}<span>Follow my GPS</span></button>`;
       if(w=='from')h+=`<p class="foot">Know your coordinates? Paste them above. The iPhone Compass app shows them at the bottom of its screen.</p>`}
     if(q&&!L.length)h+=`<p class="note">Nothing here called “${esc(raw)}”. Check the spelling, or tap it on the map.</p>`;
-    if(q)h+=L.map(row).join('');else for(const[k,t]of[['place','Places'],['lift','Lifts'],['run','Trails']]){const g=L.filter(a=>a.k==k);if(g.length)h+=`<h3>${t}</h3>`+g.map(row).join('')}
+    if(q)h+=L.map(row).join('');else for(const[k,t]of[['fam','Family'],['place','Places'],['lift','Lifts'],['run','Trails']]){const g=L.filter(a=>a.k==k);if(g.length)h+=`<h3>${t}</h3>`+g.map(row).join('')}
     el.innerHTML=h;
-    if($('bm'))$('bm').onclick=()=>{$('dlg').close();$('hint').textContent=w=='from'?'Tap where you are':'Tap where you want to go';$('hint').hidden=false};
+    if($('bm'))$('bm').onclick=()=>{$('dlg').close();say(w=='from'?'Tap where you are':'Tap where you want to go',30000)};
     if($('bg'))$('bg').onclick=()=>{$('dlg').close();startGps()};
-    el.querySelectorAll('.it[data-i]').forEach(b=>b.onclick=()=>{const a=all[b.dataset.i];if(a.k=='place')return done({k:'place',v:a.n,n:a.n});if(w=='to')return done({k:a.k,v:a.n,n:a.n});open=open==a?null:a;const y=el.scrollTop;onQ();el.scrollTop=y});
+    el.querySelectorAll('.it[data-i]').forEach(b=>b.onclick=()=>{const a=all[b.dataset.i];if(a.k=='fam'){const t=famSpot(a.f);if(t)done(t);return}if(a.k=='place')return done({k:'place',v:a.n,n:a.n});if(w=='to')return done({k:a.k,v:a.n,n:a.n});open=open==a?null:a;const y=el.scrollTop;onQ();el.scrollTop=y});
     el.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{const p=b.dataset.p;done({k:open.k,v:open.n,part:p,n:(p=='mid'?'Middle':p=='top'?'Top':'Bottom')+' of '+open.n})})};
   onQ()}
 
@@ -236,21 +238,102 @@ function pick(w){
 let gpsNo=false;const canGps=()=>!gpsNo&&'geolocation'in navigator&&self===top;
 // metres from a point to a step, measured to the line between its nodes: a lift is one line half a mile long
 function offBy(s,[x,y]){let b=1e9;for(let i=0;i<s.nodes.length;i++){const p=M.nodes[s.nodes[i]],q=M.nodes[s.nodes[Math.max(0,i-1)]],dx=p[0]-q[0],dy=p[1]-q[1],l=dx*dx+dy*dy,t=l?Math.max(0,Math.min(1,((x-q[0])*dx+(y-q[1])*dy)/l)):0;b=Math.min(b,Math.hypot(q[0]+dx*t-x,q[1]+dy*t-y))}return b}
-function stopGps(){if(gps){navigator.geolocation.clearWatch(gps.id);gps=null}}
-function startGps(){
-  stopGps();$('hint').textContent='Finding you';$('hint').hidden=false;gps={last:0};
-  gps.id=navigator.geolocation.watchPosition(p=>{if(p.coords.accuracy>60){$('hint').textContent=`GPS is rough here, within ${ft(p.coords.accuracy)} ft. Waiting for better, or tap where you are.`;$('hint').hidden=false;return}
-    const xy=toXY(p.coords.latitude,p.coords.longitude);if(!inside(xy)){$('hint').textContent=`You are not on ${M.name} right now.`;stopGps();return}
-    $('hint').hidden=true;S.from={k:'xy',n:describe(...xy).n,xy};
+// One position watch serves both "follow me" (gps) and family sharing.
+let watch=null,trail=[],ride=null;
+function stopGps(){gps=null;sync()}
+function sync(){$('me').setAttribute('aria-pressed',!!gps);const want=gps||fam.sharing;if(want&&watch==null&&canGps())watch=navigator.geolocation.watchPosition(onFix,onLost,{enableHighAccuracy:true,maximumAge:3000,timeout:20000});else if(!want&&watch!=null){navigator.geolocation.clearWatch(watch);watch=null}}
+const say=(t,hold=0)=>{$('hint').textContent=t;$('hint').hidden=false;if(gps)gps.hold=Date.now()+hold};
+// quiet: started by the page, not by a tap, so say nothing when there is nothing useful to say
+function startGps(quiet){gps={last:0,quiet,hold:0,tried:gps&&gps.tried||{}};S.gps=true;save();if(!quiet)say('Finding you');
+  if(watch!=null){navigator.geolocation.clearWatch(watch);watch=null}sync()} // a new watch reports straight away, even standing still
+function onLost(e){ // a lost fix is normal in trees and on lifts, so keep watching; only a refusal ends it
+  if(e.code==1){gpsNo=true;const q=!gps||gps.quiet;S.gps=false;stopGps();save();if(!q||fam.sharing)say('Location is turned off for this page. Tap where you are, or search a trail sign.')}else if(gps&&!gps.quiet)say('GPS signal lost. Still looking.')}
+function onFix(p){
+  const{latitude:la,longitude:lo,accuracy:ac}=p.coords,at=Date.now();if(!M)return;
+  const xy=toXY(la,lo),inn=inside(xy);
+  if(ac<=60){trail=trail.filter(t=>at-t.at<90000);trail.push({xy,at});ride=inn?riding(xy,at):null}
+  const old=trail.find(t=>at-t.at<60000),mv=!!old&&Math.hypot(xy[0]-old.xy[0],xy[1]-old.xy[1])>40;
+  if(ac<=200)fam.update({la:+la.toFixed(5),lo:+lo.toFixed(5),ac:Math.round(ac),at,ride:ride?ride.n:'',mv,to:S.to&&S.to.fam||''});
+  if(!gps)return;
+  if(ac>60){if(!gps.quiet||gps.on)say(`GPS is rough here, within ${ft(ac)} ft. Waiting for better, or tap where you are.`);return}
+  if(!inn)return elsewhere(la,lo);
+  gps.on=true;if(Date.now()>gps.hold)$('hint').hidden=true;follow(xy)}
+// on another mountain than the one showing: open that one
+async function elsewhere(la,lo){
+  const m=MTNS.map(m=>[Math.hypot((m[3]-la)*111,(m[4]-lo)*111*Math.cos(la/57.3)),m]).sort((a,b)=>a[0]-b[0])[0];gps.on=false;
+  if(m[0]<10&&m[1][0]!=S.id&&!gps.tried[m[1][0]]){const tried={...gps.tried,[m[1][0]]:1},q=gps.quiet;await load(m[1][0]);if(S.id==m[1][0]){gps={tried};startGps(q)}return}
+  if(!gps.quiet&&!gps.told){gps.told=1;say(`You are not on ${M.name} right now.`,6000)}}
+// Riding a lift: close to its line and moving steadily up it. Nobody skis uphill, so a run under the chairs does not count.
+function riding(xy,at){
+  const on=(l,[x,y])=>{const[a,b]=l.p.map(i=>M.nodes[i]),dx=b[0]-a[0],dy=b[1]-a[1],ln=Math.hypot(dx,dy)||1;return{u:((x-a[0])*dx+(y-a[1])*dy)/ln,o:Math.abs((x-a[0])*dy-(y-a[1])*dx)/ln,ln}};
+  const last=trail.length>1?trail.at(-2).xy:null;
+  if(ride&&last){const n=on(ride,xy),b=on(ride,last);if(n.o<35&&n.u>b.u-15&&n.u<n.ln-40)return ride}
+  let best=null,bo=30;for(const l of M.lifts){const n=on(l,xy);if(n.o>=bo||n.u<40||n.u>n.ln-40)continue;
+    const b=trail.find(t=>at-t.at>=8000&&at-t.at<45000&&(q=>q.o<30&&q.u>-20&&n.u-q.u>20&&(n.u-q.u)/((at-t.at)/1000)<9)(on(l,t.xy)));if(b){best=l;bo=n.o}}
+  return best}
+function follow(xy){
+    S.from=ride?{k:'xy',n:'On '+ride.n,xy,lift:ride.n}:{k:'xy',n:describe(...xy).n,xy};
+    const to=S.to&&S.to.fam&&fam.members.get(S.to.fam);
+    if(S.guide>=0&&to&&!to.ride&&fam.age(to)<180){const q=famXY(to);if(q&&Math.hypot(q[0]-xy[0],q[1]-xy[1])<60){guide(-1);say(`${to.n} is right here, within about 200 ft.`,20000);return}}
     // on the route: move to the step underfoot. Off it for real: plan again from here.
     // Look at this step and the next two first, so a later trail passing close by does not skip ahead.
     const g0=Math.max(0,S.guide);let b=1e9,k=g0;const scan=(a,z)=>{for(let i=a;i<z&&i<steps.length;i++){const d=offBy(steps[i],xy);if(d<b-15){b=d;k=i}}};scan(g0,g0+3);if(b>90)scan(g0+3,1e9);
-    if(S.guide>=0&&S.guide==steps.length-1&&steps.length){const e=M.nodes[steps[S.guide].nodes.at(-1)];if(Math.hypot(e[0]-xy[0],e[1]-xy[1])<35){const n=S.to.n;stopGps();guide(-1);$('hint').textContent=`You are at ${n}.`;$('hint').hidden=false;return}}
+    if(ride&&steps.length){const i=steps.findIndex((s,i)=>i>=g0&&s.k=='lift'&&s.name==ride.n);if(i>=0){k=i;b=0}else if(g0==0&&nodesOf(S.from)[0][0]==steps[0].nodes[0]){k=0;b=0}else b=1e9}
+    if(S.guide>=0&&S.guide==steps.length-1&&steps.length&&!ride){const e=M.nodes[steps[S.guide].nodes.at(-1)];if(Math.hypot(e[0]-xy[0],e[1]-xy[1])<35){const n=S.to.n;guide(-1);say(to?`This is where ${n} was ${ago(fam.age(to))}.`:`You are at ${n}.`,20000);return}}
     gps.off=b>90?(gps.off||0)+1:0; // one stray fix is not a wrong turn
-    if(!steps.length||gps.off>1&&Date.now()-gps.last>8000){gps.last=Date.now();const g=S.guide>=0;S.guide=-1;plan(!g);resume(g)}else if(S.guide>=0&&k!=S.guide&&b<60)guide(k);else{$('from').lastElementChild.textContent=S.from.n;dirty=1}
-  },e=>{ // a lost fix is normal in trees and on lifts, so keep watching; only a refusal ends it
-    if(e.code==1){stopGps();gpsNo=true;$('hint').textContent='Location is turned off for this page. Tap where you are, or search a trail sign.'}else $('hint').textContent='GPS signal lost. Still looking.';
-    $('hint').hidden=false},{enableHighAccuracy:true,maximumAge:3000,timeout:20000})}
+    const fresh=!gps.last&&S.guide<0;
+    if(fresh||!steps.length&&S.guide<0||gps.off>1&&Date.now()-gps.last>8000){gps.last=Date.now();const g=S.guide>=0;S.guide=-1;plan(fresh);resume(g)}else if(S.guide>=0&&k!=S.guide&&b<60)guide(k);else{$('from').lastElementChild.textContent=S.from.n;dirty=1}}
+// pick the skier up when the page opens, if they have let it before
+async function pickUp(){if(!canGps())return;let ok=S.gps;try{ok=(await navigator.permissions.query({name:'geolocation'})).state=='granted'||ok}catch{}if(ok&&!gps)startGps(true)}
+
+/* ---------- family: see each other, and get directions to each other ---------- */
+const FAM_COL=['#7a2fb5','#b34700','#00738a','#a3195b','#3f6212','#3b4cca'],DBURL=document.querySelector('meta[name=family-db]').content;
+let chased=0;
+const ago=a=>a<90?'just now':a<5400?Math.round(a/60)+' min ago':Math.round(a/3600)+' h ago';
+const famCol=f=>FAM_COL[parseInt(f.id.slice(0,4),16)%FAM_COL.length]||FAM_COL[0],famDot=f=>`<span class="dot" style="background:${famCol(f)}" aria-hidden="true">${esc([...f.n][0]||'?')}</span>`;
+function famXY(f){if(!M||f.la==null)return null;const q=toXY(f.la,f.lo);return inside(q)?q:null}
+function famSpot(f){const xy=famXY(f);if(!xy)return null;const l=f.ride&&M.lifts.some(l=>l.n==f.ride)?f.ride:'';return{k:'xy',n:f.n,xy,fam:f.id,...(l?{lift:l}:{})}}
+function famWhere(f){const q=famXY(f);if(!q)return`Not on ${M.name}`;return f.ride?'Riding '+f.ride:describe(...q).n}
+const famRows=()=>[...fam.members.values()].filter(f=>famXY(f)).map(f=>({k:'fam',n:f.n,f,sub:ago(fam.age(f))}));
+function famNote(){if(!S.to||!S.to.fam)return'';const f=fam.members.get(S.to.fam),n=S.to.n;if(!f)return!fam.live?`Waiting for ${n}'s latest location. This goes to the last place they were seen.`:`${n} has stopped sharing. This goes to the last place they were seen.`;const a=fam.age(f);
+  if(a>180)return`${n}'s location is from ${ago(a)}. Call before you go.`;if(f.ride)return`${n} is riding ${f.ride}. This goes to the top of it.`;return f.mv?`${n} is moving. Directions change as they go, so agree on a place to meet.`:''}
+// they moved: point the route at where they are now
+function chase(){
+  if(!M||!S.to||!S.to.fam)return;const f=fam.members.get(S.to.fam),t=f&&famSpot(f);if(!t)return;
+  const far=Math.hypot(t.xy[0]-S.to.xy[0],t.xy[1]-S.to.xy[1]);if(far<60&&t.lift==S.to.lift||Date.now()-chased<15000)return;
+  const g=S.guide>=0;if(g&&!(gps&&gps.on))return; // stepping by hand: do not throw away their place in the list
+  chased=Date.now();S.to=t;S.guide=-1;plan(0);resume(g)}
+const fam=new Family(DBURL,{getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v),removeItem:k=>localStorage.removeItem(k)},()=>{dirty=1;chase();if($('dlg').open&&$('dt').textContent=='Family'&&fam.joined)family()});
+const invite=()=>`${location.origin}${location.pathname}#family=${fam.s.code}`;
+function family(msg,code=''){
+  const y=$('dlg').open&&$('dt').textContent=='Family'?$('db').scrollTop:0;if(!$('dlg').open||$('dt').textContent!='Family')dialog('Family');const el=$('db'),note=msg?`<p class="note">${esc(msg)}</p>`:'';
+  if(!fam.joined||code){
+    const nm=fam.joined?fam.s.name:'';
+    el.innerHTML=note+`<p>See each other on the map and get directions to each other. Only people with your family's code can see where you are.</p>${code&&fam.joined?'<p class="note">You are already in a family group. Joining this one leaves it.</p>':''}
+      <label>Your name<input class="in" id="fn" maxlength="20" autocomplete="given-name" value="${esc(nm)}"></label><label>${code?'Family code':'Family code, if someone sent you one'}<input class="in" id="fc" autocomplete="off" autocapitalize="characters" value="${esc(code)}"></label>
+      <button class="pri wide" id="fj">Join and share my location</button>${code?'':'<button class="sec wide" id="fs">Start a new family group</button>'}
+      <p class="foot">Your location is sent only while this page is open with the screen on. You can stop at any time.</p>`;
+    const go=async c=>{const n=$('fn').value.trim();if(!n){family('Type your name first, so they know who you are.',code);return}try{await fam.join(c,n);gpsNo=false;startGps();family()}catch(x){const v=$('fc').value;family(x.message,code);$('fn').value=n;$('fc').value=v}};
+    $('fj').onclick=()=>go($('fc').value);if($('fs'))$('fs').onclick=()=>go(Family.newCode());return}
+  const L=[...fam.members.values()].sort((a,b)=>a.n.localeCompare(b.n)),me=S.from&&gps&&gps.on?xyOf(S.from):null;
+  el.innerHTML=note+(fam.live?'':'<p class="note">No connection. These are the last places seen.</p>')+(fam.sharing&&fam.failed?'<p class="note">Your location is not getting through right now.</p>':fam.sharing&&!canGps()?'<p class="note">Location is turned off for this page, so your family cannot see you.</p>':'')+
+    (L.length?L.map(f=>{const q=famXY(f);return`<div class="mem">${famDot(f)}<div><b>${esc(f.n)}</b><small>${esc([famWhere(f),me&&q?dist(Math.hypot(q[0]-me[0],q[1]-me[1]))+' away':'',ago(fam.age(f)),f.to==fam.s.me?'on the way to you':''].filter(Boolean).join(', '))}</small></div>${q?`<button class="pri" data-f="${esc(f.id)}">Go</button>`:'<span></span>'}</div>`}).join(''):'<p>Nobody else yet. Send the invite to your family.</p>')+
+    `<h3>Invite</h3><div class="code">${esc(fam.s.code)}</div><button class="pri wide" id="fi">Send invite</button>
+    <p class="foot">Send it only to family: anyone with this code can see you all. If you use the Home Screen icon on an iPhone, open the app from the icon and type the code there.</p>
+    <h3>You are ${esc(fam.s.name)}</h3><button class="sec wide" id="fh">${fam.sharing?'Stop sharing my location':'Share my location again'}</button><button class="sec wide" id="fl">Leave this group</button>
+    <p class="foot">Your location is sent only while this page is open with the screen on. With the phone locked, they see your last place and how old it is.</p>`;
+  el.scrollTop=y;
+  el.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{const f=fam.members.get(b.dataset.f),t=f&&famSpot(f);if(!t)return;$('dlg').close();S.to=t;S.guide=-1;chased=Date.now();plan(1);if(!gps)startGps()});
+  $('fi').onclick=async()=>{const text=`Join our family on the ski map. Code: ${fam.s.code}`;try{if(navigator.share)await navigator.share({title:'Slope guide',text,url:invite()});else{await navigator.clipboard.writeText(text+' '+invite());$('fi').textContent='Copied'}}catch(x){if(x.name!='AbortError')$('fi').textContent='Copy the code above'}};
+  $('fh').onclick=async()=>{const on=!fam.sharing;const p=fam.share(on);sync();const ok=await p;family(!on&&ok===false?'Sharing has stopped, but there is no signal to remove your last place. It fades from the map after 2 hours.':'')};
+  $('fl').onclick=async()=>{const ok=await fam.leave();sync();family(ok?'You left the group.':'You left, but there was no signal to remove your last place. It fades from the map after 2 hours.')}}
+// an invite link, whether it opened the page or was tapped while the page was open
+function invited(){if(!/family=/.test(location.hash))return;const c=Family.clean(location.hash);history.replaceState(null,'',location.pathname+location.search);
+  if(!c)family('That invite link is not complete. Ask for it again, or type the code.');else if(!(fam.joined&&fam.s.code==c))family('',c)}
+function startFamily(){
+  if(!DBURL)return;$('famb').hidden=false;$('famb').onclick=()=>M&&family();
+  if(fam.joined){fam.open();sync()}invited();addEventListener('hashchange',invited);
+  setInterval(()=>{if(fam.members.size){dirty=1;if($('dlg').open&&$('dt').textContent=='Family'&&fam.joined&&!$('fj'))family()}},20000)}
 
 /* ---------- closures ---------- */
 function closures(){
@@ -293,7 +376,7 @@ function day(msg){
 function mountains(){dialog('Which mountain?','Search mountains');onQ=()=>{const q=norm($('q').value),L=MTNS.filter(m=>score(q,m[1]+' '+m[2])>0);$('db').innerHTML=(L.map(m=>`<button class="it" data-m="${m[0]}"><span>${esc(m[1])}</span><small>${esc(m[2])}</small></button>`).join('')||'<p class="note">Not loaded yet.</p>')+'<p class="foot">Ten Ikon Pass mountains so far. Deer Valley is the one checked route by route. On the others, treat routes as a first draft.</p>';
   $('db').querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{$('dlg').close();load(b.dataset.m)})};onQ();$('q').blur()}
 async function load(id,first){
-  const no=++loadNo,w=$('wait');w.hidden=false;closePop();stopGps();
+  const no=++loadNo,w=$('wait');w.hidden=false;closePop();stopGps();trail=[];ride=null;
   try{
     const info=MTNS.find(m=>m[0]==id);$('mname').textContent=info[1];
     const res=await fetch(`data/${id}.json`);if(!res.ok)throw 0;let got=0,buf=[];const rd=res.body.getReader();for(;;){const{done,value}=await rd.read();if(done)break;buf.push(value);got+=value.length;w.textContent=`Loading ${info[1]}, ${Math.round(got/1024)} KB`}
@@ -318,14 +401,14 @@ async function keep(id){const el=$('offl');el.textContent='Saving for offline us
     if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});if(S.id==id)el.textContent='Saved for use without signal.'}catch{if(S.id==id)el.textContent='Not saved, so this needs signal.'}}
 
 /* ---------- wiring ---------- */
-$('mtn').onclick=mountains;$('day').onclick=()=>M&&day();$('from').onclick=()=>M&&pick('from');$('to').onclick=()=>M&&pick('to');$('cls').onclick=()=>M&&closures();
+$('mtn').onclick=mountains;$('me').onclick=()=>{if(!M)return;if(!canGps()){say('Location is turned off for this page. Allow it in your browser settings, then reload.');return}if(gps&&gps.on){const[x,y]=xyOf(S.from),q=V(x,y);flyTo(q,q.clone().add(cam.position.clone().sub(ctl.target).setLength(1800)))}else startGps()};$('day').onclick=()=>M&&day();$('from').onclick=()=>M&&pick('from');$('to').onclick=()=>M&&pick('to');$('cls').onclick=()=>M&&closures();
 $('swap').onclick=()=>{[S.from,S.to]=[S.to,S.from];plan(1)};
 $('lvl').onclick=e=>{const b=e.target.closest('button');if(b){S.max=+b.dataset.v;plan(1)}};$('mode').onclick=e=>{const b=e.target.closest('button');if(b){S.mode=b.dataset.v;plan(1)}};
 $('all').onclick=()=>M&&whole();$('tilt').onclick=()=>{if(!M)return;const t=$('tilt');t.textContent=t.textContent=='2D'?'3D':'2D';steps.length?frame((S.guide>=0?[steps[S.guide]]:steps).flatMap(s=>s.nodes)):whole()};
 const zoom=k=>{const d=cam.position.clone().sub(ctl.target).multiplyScalar(k);if(d.length()>350&&d.length()<22000)flyTo(ctl.target.clone(),ctl.target.clone().add(d))};$('zin').onclick=()=>zoom(.6);$('zout').onclick=()=>zoom(1.6);
 const start=()=>{Object.assign(S,store.get()||{});if(!MTNS.some(m=>m[0]==S.id))S.id='deer-valley';
   if(!self.THREE||!THREE.MapControls){$('wait').textContent='The 3D part did not load. Check your signal and reload.';return}
-  try{boot3d()}catch{$('wait').textContent='This browser cannot draw the 3D map.';return}load(S.id,1);if(document.fonts)document.fonts.ready.then(()=>{dirty=1})};
+  try{boot3d()}catch{$('wait').textContent='This browser cannot draw the 3D map.';return}load(S.id,1).then(()=>{if(M){pickUp();startFamily()}});if(document.fonts)document.fonts.ready.then(()=>{dirty=1})};
 start();
-self.__sg={S,get M(){return M},get steps(){return steps},get route(){return route},coords,toXY,analyse,readGpx,describe};
+self.__sg={S,fam,get gps(){return gps},get ride(){return ride},get M(){return M},get steps(){return steps},get route(){return route},coords,toXY,analyse,readGpx,describe};
 }

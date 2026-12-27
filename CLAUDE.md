@@ -8,11 +8,13 @@ Goal: on any Ikon Pass mountain, open a 3D model, know where the skier is (GPS o
   - `index.html`: markup and styles
   - `router.js`: route finding, no page code, also loads in Node
   - `app.js`: 3D map, search, guide, GPS, closures, GPX stats
+  - `family.js`: family groups, encryption and syncing, no page code, also loads in Node. The screens for it are in `app.js`
   - `sw.js`: offline copy. Run `npm run stamp` after any change in `docs/` outside `data/`, or phones keep the old version; `npm test` checks this
   - `vendor/`: three.js r128, MapControls and the Overpass font, kept locally for offline use
   - `data/<id>.json` and `.jpg`: one mountain each
 - `pipeline/`: `fetch.sh` downloads sources, `build.py` writes `docs/data/`, `status_dv.py` holds Deer Valley ratings and closures
-- `tests/`: `connectivity.js` (can every lift reach every lift), `routes.js` (prints real routes to eyeball), `gps.js` (fake skier in Chrome)
+- `pipeline/family-rules.json`: security rules for the Firebase database
+- `tests/`: `family.js` (sharing and privacy; `node tests/family.js serve` runs the site with a made-up family), `connectivity.js` (can every lift reach every lift), `routes.js` (prints real routes to eyeball), `gps.js` (fake skier in Chrome)
 
 Rebuild one mountain: `pip install -r pipeline/requirements.txt && sh pipeline/fetch.sh && python3 pipeline/build.py deer-valley`
 
@@ -24,7 +26,13 @@ Local metres, x east, y north, from `utm: [zone, easting, northing]`. `nodes` [x
 
 Dijkstra over edges, not nodes, so changing trail costs 40 s and routes have fewer turns. A lift ride costs 240 s extra for the line. Displayed times leave lines out. If nothing open works, it raises the difficulty, then allows closed runs at a heavy penalty and says which ones.
 
+## Family sharing
+
+A family code makes both the room address and an AES key (HKDF), so the Firebase Realtime Database holds only scrambled text and a time. Never log the code or put it in a query string; invites carry it after `#`, which browsers do not send. The database address goes in `<meta name="family-db">` in `index.html`; empty hides the feature. Destinations, level and closures stay on each phone. Riding a lift is detected from steady movement up its line, and then the start or destination is the lift's top. Always show how old a location is.
+
 ## Tested
+
+- Family: three simulated people against a stand-in database, not yet the real Firebase or real phones
 
 - Deer Valley: all 1,122 lift-to-lift pairs connect with everything open; routes to every place read through
 - GPS: simulated positions only (follows steps, reroutes when off route). Never tried on snow
@@ -33,6 +41,7 @@ Dijkstra over edges, not nodes, so changing trail costs 40 s and routes have few
 
 ## Known limits
 
+- A web page cannot send location with the phone locked or the app in the background. Family then see the last place and its age
 - Closures are fixed at Dec 26, 2026, 7:54 am. "Upper", "Mid" and "Lower" status is split by elevation, which is approximate. Only Deer Valley has any
 - Not mapped at Deer Valley: Ottobahn, Four Ply, Gumby Glade, DT's Trees, Son of Rattler, Short Line, Pirate King, Deertrail
 - Offline works only after a mountain has been opened once with signal and the footer says it is saved. iPhones may clear it after a while unused
