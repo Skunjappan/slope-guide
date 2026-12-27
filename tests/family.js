@@ -1,10 +1,11 @@
 // Family sharing against a stand-in for the Firebase database that follows pipeline/family-rules.json.
 //   node tests/family.js         checks privacy and syncing
 //   node tests/family.js serve   the whole site on http://localhost:8090 with a made-up family skiing Deer Valley
+//   REAL=1 node tests/family.js serve   the same site on the real database, with nobody made up
 const http=require('http'),fs=require('fs'),path=require('path'),Family=require('../docs/family.js'),D=path.join(__dirname,'../docs');
 const rooms={},subs=[],seen=[];let down=false;
 const srv=http.createServer((q,r)=>{const u=new URL(q.url,'http://x'),h={'access-control-allow-origin':'*','access-control-allow-methods':'*'};
-  if(!u.pathname.startsWith('/db/')){const f=D+(u.pathname=='/'?'/index.html':u.pathname);if(!fs.existsSync(f)||f.includes('..')){r.writeHead(404);return r.end()}let b=fs.readFileSync(f);if(f.endsWith('index.html'))b=String(b).replace('name="family-db" content=""',`name="family-db" content="http://localhost:${srv.address().port}/db"`);
+  if(!u.pathname.startsWith('/db/')){const f=D+(u.pathname=='/'?'/index.html':u.pathname);if(!fs.existsSync(f)||f.includes('..')){r.writeHead(404);return r.end()}let b=fs.readFileSync(f);if(f.endsWith('index.html'))if(!process.env.REAL)b=String(b).replace(/name="family-db" content="[^"]*"/,`name="family-db" content="http://localhost:${srv.address().port}/db"`);
     r.writeHead(200,{'cache-control':'no-cache','content-type':{'.html':'text/html','.js':'text/javascript','.json':'application/json','.jpg':'image/jpeg','.png':'image/png','.woff2':'font/woff2'}[path.extname(f)]||'text/plain'});return r.end(b)}
   if(q.method=='OPTIONS'){r.writeHead(200,h);return r.end()}
   if(down){return q.destroy()}
@@ -39,4 +40,4 @@ async function serve(){const Router=require('../docs/router.js'),m=JSON.parse(fs
   const code=process.argv[3]||Family.newCode(),run=n=>m.runs.filter(r=>r.n==n).sort((a,b)=>b.p.length-a.p.length)[0].p,lift=m.lifts.find(l=>l.n=='Sultan Express').p.map(i=>m.nodes[i]);
   const mom=make(),dad=make(),kid=make();await mom.join(code,'Mom');await dad.join(code,'Dad');await kid.join(code,'Maya');const S=run('Success'),L=run('Birdseye');let t=0;
   const step=()=>{const[a,b]=inv(m.nodes[S[S.length>>1]]);mom.update(at(a,b));const u=(t%60)/60,[c,d]=inv([lift[0][0]+(lift[1][0]-lift[0][0])*u,lift[0][1]+(lift[1][1]-lift[0][1])*u]);dad.update(at(c,d,{ride:u>.05&&u<.95?'Sultan Express':'',mv:true}));const[e,f]=inv(m.nodes[L[t*3%L.length]]);if(t<1)kid.update(at(e,f,{at:Date.now()-6e5}));t++};step();setInterval(step,5000);console.log('http://localhost:8090/#family='+code)}
-srv.listen(process.argv[2]=='serve'?8090:0,()=>process.argv[2]=='serve'?serve():check());
+srv.listen(process.argv[2]=='serve'?8090:0,()=>process.argv[2]!='serve'?check():process.env.REAL?console.log('real database'):serve());

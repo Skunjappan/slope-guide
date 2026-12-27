@@ -32,7 +32,7 @@ A family code makes both the room address and an AES key (HKDF), so the Firebase
 
 ## Tested
 
-- Family: three simulated people against a stand-in database, not yet the real Firebase or real phones
+- Family: three simulated people against a stand-in database, and two people on the real Firebase in a desktop browser, not yet real phones
 
 - Deer Valley: all 1,122 lift-to-lift pairs connect with everything open; routes to every place read through
 - GPS: simulated positions only (follows steps, reroutes when off route). Never tried on snow
