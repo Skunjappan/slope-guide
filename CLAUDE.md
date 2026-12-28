@@ -36,6 +36,8 @@ A Siri Shortcut opens `#to=<spoken words>`; `wished()` reads it, `ask()` shows t
 
 A family code makes both the room address and an AES key (HKDF), so the Firebase Realtime Database holds only scrambled text and a time. Never log the code or put it in a query string; invites carry it after `#`, which browsers do not send. The database address goes in `<meta name="family-db">` in `index.html`; empty hides the feature. Destinations, level and closures stay on each phone. Riding a lift is detected from steady movement up its line, and then the start or destination is the lift's top. Always show how old a location is.
 
+New groups have a first and last day (up to 32 days), held in the code itself: 15 random letters, 3 for the first day counted from Jan 1, 2026, 1 for the length, 1 check letter. Changing them makes a different room, so nobody can stretch a group. `Family.when()` gives before, on or over; `step()` starts and ends sharing. This is enforced by the app on each phone, not by the database rules. After the last day a phone removes its own place and forgets the code the next time it is open with signal. Older 16-letter codes have no end and still work.
+
 ## Tested
 
 - Family: three simulated people against a stand-in database, and two people on the real Firebase in a desktop browser, not yet real phones

@@ -378,38 +378,52 @@ function chase(){
   const far=Math.hypot(t.xy[0]-S.to.xy[0],t.xy[1]-S.to.xy[1]);if(far<60&&t.lift==S.to.lift||Date.now()-chased<15000)return;
   const g=S.guide>=0;if(g&&!(gps&&gps.on))return; // stepping by hand: do not throw away their place in the list
   chased=Date.now();S.to=t;S.guide=-1;plan(0);resume(g)}
-const fam=new Family(DBURL,{getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v),removeItem:k=>localStorage.removeItem(k)},()=>{dirty=1;famBtn();if(M&&S.guide<0)chips();chase();if($('dlg').open&&wish&&!wish.go&&$('dt').textContent=='Directions'&&!$('ago')&&famRows().length!=wish.fam){const n=famRows().length;ask(wish.text);wish.fam=n}if($('dlg').open&&$('dt').textContent=='Family'&&fam.joined)family()});
+const fam=new Family(DBURL,{getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v),removeItem:k=>localStorage.removeItem(k)},()=>{dirty=1;famBtn();sync();if(M&&S.guide<0)chips();chase();if($('dlg').open&&wish&&!wish.go&&$('dt').textContent=='Directions'&&!$('ago')&&famRows().length!=wish.fam){const n=famRows().length;ask(wish.text);wish.fam=n}if($('dlg').open&&$('dt').textContent=='Family'&&(fam.joined?!$('fn'):fam.ended&&!$('fn')))family()});
 function goTo(f){const t=famSpot(f);if(!t)return;S.to=t;S.guide=-1;chased=Date.now();snap('half');plan(1);if(!gps)startGps()}
 function famBtn(){const L=[...fam.members.values()].slice(0,3);$('famb').setAttribute('aria-label','Family');$('famb').innerHTML=L.length?L.map(famDot).join(''):ic(IC.people)+'Family'}
 const invite=()=>`${location.origin}${location.pathname}#family=${fam.s.code}`;
+// "Fri, Dec 25 to Wed, Dec 30"
+const dayName=n=>new Date(Family.iso(n)+'T12:00:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'}),span=d=>d.a==d.b?dayName(d.a):`${dayName(d.a)} to ${dayName(d.b)}`;
+function newFamily(msg,name){
+  dialog('New group');const t=Family.today(),lo=Family.iso(t),hi=n=>Family.iso(n+Family.MAX-1);
+  $('db').innerHTML=(msg?`<p class="note">${esc(msg)}</p>`:'')+(fam.joined?'<p class="note">Starting a new group leaves the one you are in. Send everyone the new invite.</p>':'')+`<p>Pick the days you are skiing together. Sharing starts on the first day and ends by itself after the last.</p>
+    <label>Your name<input class="in" id="fn" maxlength="20" autocomplete="given-name" value="${esc(name||fam.s&&fam.s.name||'')}"></label><label>First day<input class="in" type="date" id="fa" min="${lo}" value="${lo}"></label><label>Last day<input class="in" type="date" id="fb" min="${lo}" max="${hi(t)}" value="${Family.iso(t+5)}"></label>
+    <button class="pri wide" id="fnew">Create group</button><button class="sec wide" id="fback">Back</button><p class="foot">Up to ${Family.MAX} days. The dates are part of the code, so to change them you make a new group.</p>`;
+  const A=$('fa'),B=$('fb');A.onchange=()=>{const a=Family.day(A.value);if(!isFinite(a))return;const len=Family.day(B.value)-Family.day(B.min);B.min=A.value;B.max=hi(a);if(!(Family.day(B.value)>=a&&Family.day(B.value)<a+Family.MAX))B.value=Family.iso(a+(len>=0&&len<Family.MAX?len:5))};
+  $('fback').onclick=()=>family();
+  $('fnew').onclick=async()=>{const n=$('fn').value.trim(),a=Family.day(A.value),b=Family.day(B.value),no=!n?'Type your name first, so they know who you are.':!isFinite(a)||!isFinite(b)?'Pick a first and a last day.':a<t?'The first day has already passed.':b<a?'The last day is before the first day.':'';
+    if(no){newFamily(no,n);if(isFinite(a))$('fa').value=Family.iso(a);if(isFinite(b))$('fb').value=Family.iso(b);return}
+    try{await fam.join(Family.newCode(a,b),n);if(fam.sharing){gpsNo=false;startGps()}family()}catch(x){newFamily(x.message,n)}}}
 function family(msg,code=''){
   const y=$('dlg').open&&$('dt').textContent=='Family'?$('db').scrollTop:0;if(!$('dlg').open||$('dt').textContent!='Family')dialog('Family');const el=$('db'),note=msg?`<p class="note">${esc(msg)}</p>`:'';
   if(!fam.joined||code){
-    const nm=fam.joined?fam.s.name:'';
-    el.innerHTML=note+`<p>See each other on the map and get directions to each other. Only people with your family's code can see where you are.</p>${code&&fam.joined?'<p class="note">You are already in a family group. Joining this one leaves it.</p>':''}
+    const nm=fam.s?fam.s.name:'',d=code&&Family.dates(code),end=!code&&fam.ended;
+    el.innerHTML=note+`${end?`<p class="note">Your group for ${span(end)} has ended. Nobody can see you through it any more.</p>`:''}<p>See each other on the map and get directions to each other. Only people with your family's code can see where you are.</p>${d?`<p><b>${span(d)}.</b> Sharing starts and ends by itself.</p>`:''}${code&&fam.joined?'<p class="note">You are already in a family group. Joining this one leaves it.</p>':''}
       <label>Your name<input class="in" id="fn" maxlength="20" autocomplete="given-name" value="${esc(nm)}"></label><label>${code?'Family code':'Family code, if someone sent you one'}<input class="in" id="fc" autocomplete="off" autocapitalize="characters" value="${esc(code)}"></label>
       <button class="pri wide" id="fj">Join and share my location</button>${code?'':'<button class="sec wide" id="fs">Start a new family group</button>'}
       <p class="foot">Your location is sent only while this page is open with the screen on. You can stop at any time.</p>`;
-    const go=async c=>{const n=$('fn').value.trim();if(!n){family('Type your name first, so they know who you are.',code);return}try{await fam.join(c,n);gpsNo=false;startGps();family()}catch(x){const v=$('fc').value;family(x.message,code);$('fn').value=n;$('fc').value=v}};
-    $('fj').onclick=()=>go($('fc').value);if($('fs'))$('fs').onclick=()=>go(Family.newCode());return}
+    const go=async c=>{const n=$('fn').value.trim();if(!n){family('Type your name first, so they know who you are.',code);return}try{await fam.join(c,n);if(fam.sharing){gpsNo=false;startGps()}family()}catch(x){const v=$('fc').value;family(x.message,code);$('fn').value=n;$('fc').value=v}};
+    $('fj').onclick=()=>go($('fc').value);if($('fs'))$('fs').onclick=()=>newFamily('',$('fn').value.trim());return}
+  const D=Family.dates(fam.s.code),soon=fam.phase=='before';
   const L=[...fam.members.values()].sort((a,b)=>a.n.localeCompare(b.n)),me=S.from&&gps&&gps.on?xyOf(S.from):null;
-  el.innerHTML=note+(fam.live?'':'<p class="note">No connection. These are the last places seen.</p>')+(fam.sharing&&fam.failed?'<p class="note">Your location is not getting through right now.</p>':fam.sharing&&!canGps()?'<p class="note">Location is turned off for this page, so your family cannot see you.</p>':'')+
-    (L.length?L.map(f=>{const q=famXY(f);return`<div class="mem">${famDot(f)}<div><b>${esc(f.n)}</b><small>${esc([famWhere(f),me&&q?dist(Math.hypot(q[0]-me[0],q[1]-me[1]))+' away':'',ago(fam.age(f)),f.to==fam.s.me?'on the way to you':''].filter(Boolean).join(', '))}</small></div>${q?`<button class="pri" data-f="${esc(f.id)}">Go</button>`:'<span></span>'}</div>`}).join(''):'<p>Nobody else yet. Send the invite to your family.</p>')+
-    `<h3>Invite</h3><div class="code">${esc(fam.s.code)}</div><button class="pri wide" id="fi">Send invite</button>
+  el.innerHTML=note+(D?`<p><b>${span(D)}</b><br>${soon?`Sharing starts by itself on ${dayName(D.a)}. Until then nobody sees where you are. Open the app that day so it can start.`:`Sharing ends by itself after ${dayName(D.b)}.`}</p>`:'')+(soon||fam.live?'':'<p class="note">No connection. These are the last places seen.</p>')+(fam.sharing&&fam.failed?'<p class="note">Your location is not getting through right now.</p>':fam.sharing&&!canGps()?'<p class="note">Location is turned off for this page, so your family cannot see you.</p>':'')+
+    (L.length?L.map(f=>{const q=famXY(f);return`<div class="mem">${famDot(f)}<div><b>${esc(f.n)}</b><small>${esc([famWhere(f),me&&q?dist(Math.hypot(q[0]-me[0],q[1]-me[1]))+' away':'',ago(fam.age(f)),f.to==fam.s.me?'on the way to you':''].filter(Boolean).join(', '))}</small></div>${q?`<button class="pri" data-f="${esc(f.id)}">Go</button>`:'<span></span>'}</div>`}).join(''):soon?'':'<p>Nobody else yet. Send the invite to your family.</p>')+
+    `<h3>Invite</h3><div class="code"${D?' style="font-size:min(20px,5.1vw)"':''}>${esc(fam.s.code)}</div><button class="pri wide" id="fi">Send invite</button>
     <p class="foot">Send it only to family: anyone with this code can see you all. If you use the Home Screen icon on an iPhone, open the app from the icon and type the code there.</p>
-    <h3>You are ${esc(fam.s.name)}</h3><button class="sec wide" id="fh">${fam.sharing?'Stop sharing my location':'Share my location again'}</button><button class="sec wide" id="fl">Leave this group</button>
+    <h3>You are ${esc(fam.s.name)}</h3>${soon?'':`<button class="sec wide" id="fh">${fam.sharing?'Stop sharing my location':'Share my location again'}</button>`}<button class="sec wide" id="fg">${D?'Change the dates':'Start a group with an end date'}</button><button class="sec wide" id="fl">Leave this group</button>
     <p class="foot">Your location is sent only while this page is open with the screen on. With the phone locked, they see your last place and how old it is.</p>`;
   el.scrollTop=y;
   el.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{const f=fam.members.get(b.dataset.f),t=f&&famSpot(f);if(!t)return;$('dlg').close();goTo(f)});
-  $('fi').onclick=async()=>{const text=`Join our family on the ski map. Code: ${fam.s.code}`;try{if(navigator.share)await navigator.share({title:'Slope guide',text,url:invite()});else{await navigator.clipboard.writeText(text+' '+invite());$('fi').textContent='Copied'}}catch(x){if(x.name!='AbortError')$('fi').textContent='Copy the code above'}};
-  $('fh').onclick=async()=>{const on=!fam.sharing;const p=fam.share(on);sync();const ok=await p;family(!on&&ok===false?'Sharing has stopped, but there is no signal to remove your last place. It fades from the map after 2 hours.':'')};
+  $('fi').onclick=async()=>{const text=`Join our family on the ski map${D?', '+span(D):''}. Code: ${fam.s.code}`;try{if(navigator.share)await navigator.share({title:'Slope guide',text,url:invite()});else{await navigator.clipboard.writeText(text+' '+invite());$('fi').textContent='Copied'}}catch(x){if(x.name!='AbortError')$('fi').textContent='Copy the code above'}};
+  $('fg').onclick=()=>newFamily();
+  if($('fh'))$('fh').onclick=async()=>{const on=!fam.sharing;const p=fam.share(on);sync();const ok=await p;family(!on&&ok===false?'Sharing has stopped, but there is no signal to remove your last place. It fades from the map after 2 hours.':'')};
   $('fl').onclick=async()=>{const ok=await fam.leave();sync();family(ok?'You left the group.':'You left, but there was no signal to remove your last place. It fades from the map after 2 hours.')}}
 // an invite link, whether it opened the page or was tapped while the page was open
 function invited(){if(!/family=/.test(location.hash))return;const c=Family.clean(location.hash);history.replaceState(null,'',location.pathname+location.search);
-  if(!c)family('That invite link is not complete. Ask for it again, or type the code.');else if(!(fam.joined&&fam.s.code==c))family('',c)}
+  if(c&&Family.when(c)=='over')family('That group has ended. Ask for a new invite.');else if(!c)family('That invite link is not complete. Ask for it again, or type the code.');else if(!(fam.joined&&fam.s.code==c))family('',c)}
 function startFamily(){
   if(!DBURL)return;famBtn();$('famb').hidden=false;$('famb').onclick=()=>M&&family();
-  if(fam.joined){fam.open();sync()}invited();addEventListener('hashchange',invited);
+  if(fam.s){fam.open();sync()}invited();addEventListener('hashchange',invited);
   setInterval(()=>{if(fam.members.size){dirty=1;if($('dlg').open&&$('dt').textContent=='Family'&&fam.joined&&!$('fj'))family()}},20000)}
 
 /* ---------- closures ---------- */

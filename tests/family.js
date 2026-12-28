@@ -34,6 +34,19 @@ async function check(){let bad=0;const ok=(t,c)=>{bad+=!c;console.log(c?'ok  ':'
   const a2=make(a.st);a2.s&&await a2.open();await W(300);ok('still in the group after closing the app',a2.members.size==1&&a2.s.n==a.s.n);
   await a.share(false);await W(200);ok('stop sharing removes them',b.members.size==0&&!rooms[a.room][a.s.me]&&a.members.size==1);a.update(at(40.66,-111.5));await W(200);ok('and stays stopped',b.members.size==0);
   const r=a.room,me=b.s.me;await b.leave();ok('leaving removes them and the code',!rooms[r][me]&&!b.st.getItem('slope-family'));
+  // groups with dates
+  {const n=Family.today(),dc=Family.newCode(n,n+5),D=Family.dates(dc);ok('dates travel inside the code',dc.length==24&&D.a==n&&D.b==n+5&&Family.clean('x#family='+dc)==dc&&Family.dates(code)===null&&Family.day(Family.iso(n))==n);
+  let dslip=0;for(let i=0;i<500;i++){const c=Family.newCode(n,n+i%32).replace(/-/g,''),k=i%19,x=Family.ABC[(Family.ABC.indexOf(c[k])+1+i%31)%32];if(x!=c[k]&&Family.clean(c.slice(0,k)+x+c.slice(k+1)))dslip++}ok('one wrong letter in a dated code is caught ('+dslip+')',dslip==0);
+  let threw=0;for(const[a,b]of[[n,n-1],[n,n+32]])try{Family.newCode(a,b)}catch{threw++}ok('backwards and overlong dates are refused',threw==2);
+  const longer=dc.replace(/-/g,'').slice(0,18)+Family.ABC[20],forged=Family.show(longer+Family.sum(longer)),k1=make(),k2=make();k1.s={code:dc};k2.s={code:forged};await k1.keys();await k2.keys();ok('stretching the dates leads to a different group',Family.clean(forged)&&k1.room!=k2.room);
+  let day=n-2;const mid=()=>{const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()+day-n);return+d},dated=st=>{const f=new Family(`http://localhost:${srv.address().port}/db`,st,()=>{},{EventSource:ES,clock:mid});f.st=st;return f},c1=dated(mem()),c2=dated(mem());
+  const before=seen.length;await c1.join(dc,'Cy');await c2.join(dc,'Di');c1.update(at(40.61,-111.5));c2.update(at(40.62,-111.5));await W(300);ok('before the first day: in the group, nothing sent',c1.joined&&c1.phase=='before'&&!c1.sharing&&seen.length==before&&!c1.live);
+  day=n;c1.step();c2.step();await W(500);ok('first day: starts by itself',c1.sharing&&c1.members.size==1&&c2.members.size==1);const room=rooms[c1.room];
+  day=n+5;c1.step();ok('last day: still on',c1.joined&&c1.sharing);
+  day=n+6;down=true;subs.splice(0).forEach(s=>s.r.destroy());c1.step();await W(200);ok('day after, no signal: stopped, keeps trying to clear',!c1.joined&&!c1.sharing&&c1.members.size==0&&!!c1.s&&!!room[c1.s.me]);
+  const c1me=c1.s.me,sent=seen.length;down=false;c1.update(at(40.7,-111.5));c1.step();await W(300);ok('signal back: place cleared, code forgotten',!room[c1me]&&!c1.s&&!c1.st.getItem('slope-family')&&seen.length==sent&&c1.ended.b==n+5);
+  const late=dated(c2.st),lme=c2.s.me;clearInterval(c2.tick);c2.es.close();await late.open();await W(300);ok('app opened after the trip: clears itself too',!room[lme]&&!late.s&&!!late.ended);
+  let msg='';try{await c1.join(dc,'Cy')}catch(x){msg=x.message}ok('an ended code cannot be joined',/ended/.test(msg))}
   console.log(bad?bad+' failed':'family sharing passed');process.exit(bad?1:0)}
 async function serve(){const Router=require('../docs/router.js'),m=JSON.parse(fs.readFileSync(D+'/data/deer-valley.json')),r=new Router(m);const inv=([x,y])=>{const[zn,E,N]=m.utm;let la=40.61,lo=-111.48;for(let k=0;k<15;k++){const p=xy(la,lo,zn,E,N);la+=(y-p[1])/111100;lo+=(x-p[0])/84500}return[la,lo]};
   const src=fs.readFileSync(D+'/app.js','utf8').match(/function toXY\([\s\S]*?-N0\]\}/)[0],xy=new Function('la','lo','zn','E','N','const M={utm:[zn,E,N]};'+src+';return toXY(la,lo)');
