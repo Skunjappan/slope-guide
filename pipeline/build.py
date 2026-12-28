@@ -8,7 +8,7 @@ OUT=os.path.join(HERE,'..','docs','data')
 M=[('deer-valley','deer-valley','Deer Valley','Utah'),('snowbird','snowbird','Snowbird','Utah'),('aspen-snowmass','snowmass','Snowmass','Colorado'),
 ('copper-mountain','copper','Copper Mountain','Colorado'),('steamboat','steamboat','Steamboat','Colorado'),('jackson-hole-mountain','jackson-hole','Jackson Hole','Wyoming'),
 ('bigsky','big-sky','Big Sky','Montana'),('crystal-mountain','crystal','Crystal Mountain','Washington'),('killington','killington','Killington and Pico','Vermont'),
-('mont-tremblant-resort-station-mont-tremblant','tremblant','Tremblant','Quebec')]
+('mont-tremblant-resort-station-mont-tremblant','tremblant','Tremblant','Quebec'),('alta','alta','Alta','Utah')]
 D={'novice':1,'easy':1,'intermediate':2,'advanced':4,'expert':5,'extreme':5,'freeride':5}
 def pip(P,poly):
     return cv2.pointPolygonTest(np.array(poly,np.float32),(float(P[0]),float(P[1])),False)>=0
@@ -48,7 +48,7 @@ def one(slug,id,name,region):
                 t=i/k; n=node([a[j]+(b[j]-a[j])*t for j in range(3)])
                 if n!=L[-1]: L.append(n)
         if len(L)<2: continue
-        R.append(dict(n=nm,d=d,g=int(bool(r['groomed'])),p=L,z=(N[L[0]][2]+N[L[-1]][2])/2))
+        R.append(dict(n=nm,d=d,g=int(bool(r['groomed'])),p=L,**({'u':1} if r.get('unlisted') else {}),**({'c':1} if r.get('closed') else {}),**({'h':1} if r.get('hike') else {}),z=(N[L[0]][2]+N[L[-1]][2])/2))
     # official ratings and status
     zr={}
     for r in R:
@@ -131,11 +131,15 @@ def one(slug,id,name,region):
         o=dict(n=nm,t=l['type'],p=[ia,ib]); 
         if dv: o['c']=int(nm in CLOSED)
         L.append(o); st+=[ia,ib]
+        if l.get('back'): L.append(dict(o,n=l['back'],p=[ib,ia]))   # a tow that carries people both ways
     for i in st:
         for j in st:
             if i==j: continue
             d=math.dist(N[i][:2],N[j][:2]); dz=N[j][2]-N[i][2]
             if d<200 and -30<dz<12: add(i,j)
+    if f.get('joins'):
+        t3=cKDTree(np.array(N)[:,:2])
+        for a,b in f['joins']: add(int(t3.query(a[:2])[1]),int(t3.query(b[:2])[1]),True)
     # places
     pl=[];used=set()
     allA=np.array(N); t2=cKDTree(allA[:,:2])
@@ -151,6 +155,7 @@ def one(slug,id,name,region):
         def lb(n,e=0): return N[[l for l in L if l['n']==n][0]['p'][e]]
         pl+= [(0,'Snow Park base',lb('Carpenter Express')),(0,'Silver Lake Village',lb('Sterling Express')),(0,'East Village base',lb('Keetley Express')),
               (0,'Jordanelle Gondola base',lb('Jordanelle Express Gondola')),(0,'Empire base',lb('Empire Express')),(0,'Bald Mountain summit',lb('Sterling Express',1)),(0,'Flagstaff Mountain summit',lb('Quincy Express',1)),(0,'Park Peak summit',lb('Revelator Express',1)),(0,'Bald Eagle Mountain summit',lb('Carpenter Express',1)),(0,'Gondola mid station',lb('East Village Gondola I',1))]
+    pl+=[(0,n,c) for n,c in f.get('places',[])]
     P=[]
     for d,n,c in sorted(pl,key=lambda x:x[0])[:34]:
         idx=[int(i) for dd,i in sorted(zip(*[x for x in t2.query(c[:2],8)])) if dd<max(d+60,90)]
@@ -191,7 +196,7 @@ def one(slug,id,name,region):
     k=((sh-.35)/.85).clip(0,1)[...,None]; img=shc*(1-k)+snow*k; tr3=(pd*(1-k)+pine*k)*(1+nzv[...,None]*.10); img=img*(1-tree[...,None])+tr3*tree[...,None]
     cv2.imwrite(f'{OUT}/{id}.jpg',cv2.cvtColor(img.clip(0,255).astype(np.uint8),cv2.COLOR_RGB2BGR),[cv2.IMWRITE_JPEG_QUALITY,80])
     zone=int(meta['crs'][-2:]); o=dict(id=id,name=name,region=region,utm=[zone,*meta['origin']],grid=dict(x0=round(x0,2),y0=round(y0,2),cell=round(cell,4),w=W,h=Hh,z0=zmin,b64=base64.b64encode(g16.tobytes()).decode()),
-      nodes=[[round(a),round(b_),round(c_)] for a,b_,c_ in N],runs=R,lifts=L,links=[list(k) for k in links],places=P,status=AS_OF if dv else None,**({'note':NOTE} if dv and NOTE else {}))
+      nodes=[[round(a),round(b_),round(c_)] for a,b_,c_ in N],runs=R,lifts=L,links=[list(k) for k in links],places=P,status=AS_OF if dv else None,**({'note':NOTE if dv else f['note']} if (NOTE if dv else f.get('note')) else {}))
     json.dump(o,open(f'{OUT}/{id}.json','w'),separators=(',',':'),ensure_ascii=False)
     print(id,'nodes',len(N),'runs',len(R),'named',len({r['n'] for r in R}),'lifts',len(L),'links',len(links),'grid',W,Hh,round(cell,1),os.path.getsize(f'{OUT}/{id}.json')//1000,'KB',os.path.getsize(f'{OUT}/{id}.jpg')//1000,'KB tex; places',[q['n'] for q in P])
 for m in M:

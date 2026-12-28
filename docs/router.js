@@ -10,7 +10,7 @@ class Router{
       for(let i=1;i<r.p.length;i++){
         const a=r.p[i-1],b=r.p[i],l=len(a,b);
         put({a,b,k:'run',ri,l,dz:N[b][2]-N[a][2]});
-        if(flat)put({a:b,b:a,k:'run',ri,l,dz:N[a][2]-N[b][2],back:1});
+        if(flat||r.h)put({a:b,b:a,k:'run',ri,l,dz:N[a][2]-N[b][2],back:1});
       }});
     m.lifts.forEach((f,li)=>{const[a,b]=f.p;put({a,b,k:'lift',li,l:Math.hypot(len(a,b),N[b][2]-N[a][2]),dz:N[b][2]-N[a][2]})});
     m.links.forEach(([a,b])=>put({a,b,k:'link',l:len(a,b),dz:N[b][2]-N[a][2]}));
@@ -29,7 +29,7 @@ class Router{
   cost(e,o){
     let c=this.secs(e);
     if(o.soft&&this.closed(e,o.soft))c=c*8+(e.k=='lift'?1500:60);
-    if(e.k=='lift')return c+240;
+    if(e.k=='lift')return c+(this.m.lifts[e.li].t=='rope_tow'?30:240);
     if(e.k=='link')return c+4+Math.max(0,e.dz)*8;
     c+=Math.max(0,e.dz)*8;
     const d=this.m.runs[e.ri].d;
@@ -93,7 +93,7 @@ class Router{
       const r=e.k=='run'?this.m.runs[e.ri]:null,k=e.k=='lift'?'lift':r&&r.n?'run':'link',id=k=='lift'?'l'+e.li:k=='run'?r.n:'~';
       let s=S.at(-1);
       if(!s||s.id!=id||k=='lift'){s={k,id,name:k=='lift'?this.m.lifts[e.li].n:k=='run'?r.n:'',d:0,l:0,dz:0,t:0,nodes:[e.a]};S.push(s)}
-      s.nodes.push(e.b);s.l+=e.l;s.dz+=e.dz;s.t+=this.secs(e);if(r){s.d=Math.max(s.d,r.d);(s.runs=s.runs||new Set).add(e.ri);if(r.u)s.u=1}if(k=='lift')s.lt=this.m.lifts[e.li].t;
+      s.nodes.push(e.b);s.l+=e.l;s.dz+=e.dz;s.t+=this.secs(e);if(r){s.d=Math.max(s.d,r.d);if(r.h)s.h=1;(s.runs=s.runs||new Set).add(e.ri);if(r.u)s.u=1}if(k=='lift')s.lt=this.m.lifts[e.li].t;
     }
     // fold short links and slivers of trails into the step they lead to
     const join=(a,b)=>{if(b.runs)a.runs=new Set([...(a.runs||[]),...b.runs]);a.nodes=a.nodes.concat(b.nodes.slice(1));a.l+=b.l;a.dz+=b.dz;a.t+=b.t};

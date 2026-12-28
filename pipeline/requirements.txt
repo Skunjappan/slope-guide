@@ -1,3 +1,7 @@
 numpy
 scipy
 opencv-python-headless
+# only for alta.py
+pyproj
+tifffile
+imagecodecs

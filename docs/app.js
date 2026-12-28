@@ -1,7 +1,7 @@
 {
 const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 // lat, lon only used to spot which mountain a recording or position belongs to
-const MTNS=[['deer-valley','Deer Valley','Utah',40.612,-111.482],['snowbird','Snowbird','Utah',40.569,-111.65],['snowmass','Snowmass','Colorado',39.186,-106.95],['copper','Copper Mountain','Colorado',39.485,-106.16],['steamboat','Steamboat','Colorado',40.455,-106.77],['jackson-hole','Jackson Hole','Wyoming',43.59,-110.85],['big-sky','Big Sky','Montana',45.284,-111.41],['crystal','Crystal Mountain','Washington',46.93,-121.49],['killington','Killington and Pico','Vermont',43.62,-72.8],['tremblant','Tremblant','Quebec',46.21,-74.58]];
+const MTNS=[['deer-valley','Deer Valley','Utah',40.612,-111.482],['alta','Alta','Utah',40.581,-111.629],['snowbird','Snowbird','Utah',40.569,-111.65],['snowmass','Snowmass','Colorado',39.186,-106.95],['copper','Copper Mountain','Colorado',39.485,-106.16],['steamboat','Steamboat','Colorado',40.455,-106.77],['jackson-hole','Jackson Hole','Wyoming',43.59,-110.85],['big-sky','Big Sky','Montana',45.284,-111.41],['crystal','Crystal Mountain','Washington',46.93,-121.49],['killington','Killington and Pico','Vermont',43.62,-72.8],['tremblant','Tremblant','Quebec',46.21,-74.58]];
 const LV=['','Green','Blue','Double blue','Black','Double black'],COL=['#1a8f45','#1a8f45','#1668d6','#1668d6','#14181d','#14181d'];
 const S={id:'deer-valley',from:null,to:null,max:2,mode:'fast',over:{},guide:-1};   // over: {mountain:{name:true|false}} closures the person changed
 let M,R,route,steps=[],track=null,picking=null,gps=null,loadNo=0;
@@ -160,7 +160,7 @@ function plan(move){
 }
 // shortcuts under the trip: your level, your people, then the usual places
 const ic=d=>`<svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
-const IC={food:'M7 3v18M4 3v6a3 3 0 0 0 6 0V3M17 21v-8M17 13c-3 0-3-10 0-10z',home:'M3 12l9-8 9 8M6 10v10h12V10',tap:'M12 21s7-6.5 7-12a7 7 0 0 0-14 0c0 5.500 7 12 7 12zM12 11.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z',people:'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-4 3-6 7-6s7 2 7 6M16 3.500a4 4 0 0 1 0 7M18 15.500c2.500.8 4 2.700 4 5.500',chart:'M3 20l5-9 4 5 4-9 5 13',rope:'M4 4v17M20 4v17M4 8c5 6 11 6 16 0M4 13c5 6 11 6 16 0',sun:'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM12 1v2M12 21v2M1 12h2M21 12h2M4 4l1.500 1.500M18.500 18.500L20 20M20 4l-1.500 1.500M5.500 18.500L4 20'};
+const IC={food:'M7 3v18M4 3v6a3 3 0 0 0 6 0V3M17 21v-8M17 13c-3 0-3-10 0-10z',home:'M3 12l9-8 9 8M6 10v10h12V10',tap:'M12 21s7-6.5 7-12a7 7 0 0 0-14 0c0 5.500 7 12 7 12zM12 11.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z',people:'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-4 3-6 7-6s7 2 7 6M16 3.500a4 4 0 0 1 0 7M18 15.500c2.500.8 4 2.700 4 5.500',chart:'M3 20l5-9 4 5 4-9 5 13',rope:'M4 4v17M20 4v17M4 8c5 6 11 6 16 0M4 13c5 6 11 6 16 0',loud:'M4 9v6h4l5 4V5L8 9zM16.500 8.500a5 5 0 0 1 0 7M19.500 6a9 9 0 0 1 0 12',hush:'M4 9v6h4l5 4V5L8 9zM17 9.500l5 5M22 9.500l-5 5',sun:'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM12 1v2M12 21v2M1 12h2M21 12h2M4 4l1.500 1.500M18.500 18.500L20 20M20 4l-1.500 1.500M5.500 18.500L4 20'};
 let optsOpen=null; // null: show the choices until there is a route, then tuck them away
 function chips(){if(!M)return;const F=famRows(),el=$('chips'),x=el.scrollLeft,o=optsOpen==null?!S.picked&&!(S.from&&S.to):optsOpen;$('opts').hidden=!o;
   el.innerHTML=`<button class="chip" id="pref" aria-expanded="${o}">${sign('run',S.max)}${['','Green only','Up to blue','','Up to black','Anything'][S.max]}${S.mode=='easy'?', gentle':''}</button>`+F.map(r=>`<button class="chip" data-f="${esc(r.f.id)}">${famDot(r.f)}${esc(r.n)}</button>`).join('')+`<button class="chip" data-q="lunch">${ic(IC.food)}Lodges</button><button class="chip" data-q="base">${ic(IC.home)}Base areas</button><button class="chip" id="onmap">${ic(IC.tap)}Pick on map</button>`;
@@ -174,7 +174,7 @@ let shown=0;
 function count(n){const el=$('mins'),a=shown;shown=n;if(calm||!a||a==n)return;const t0=performance.now(),go=()=>{if($('mins')!=el)return;const t=Math.min(1,(performance.now()-t0)/450),k=1-(1-t)**3;el.textContent=Math.round(a+(n-a)*k);if(t<1)requestAnimationFrame(go)};go()}
 const act=(s,i)=>s.k=='lift'?`Ride ${s.name}`:s.k=='link'?'Cut across':i&&steps[i-1].k=='lift'?`Ski ${s.name}`:!i||s.dir=='straight'?(i?`Continue onto ${s.name}`:`Ski ${s.name}`):{'keep left':'Keep left onto','keep right':'Keep right onto',left:'Turn left onto',right:'Turn right onto','hard left':'Sharp left onto','hard right':'Sharp right onto'}[s.dir]+' '+s.name;
 const off=(s,i)=>i&&steps[i-1].k=='lift'&&s.k!='lift'?({straight:'Go straight off the lift',left:'Left off the lift',right:'Right off the lift','keep left':'Bear left off the lift','keep right':'Bear right off the lift','hard left':'Double back left off the lift','hard right':'Double back right off the lift'}[s.dir]):'';
-const meta=(s,i)=>s.k=='lift'?`${ft(s.dz).toLocaleString()} ft up, ${mins(s.t)}`:[off(s,i),`${dist(s.l)}, head${i?'ing':''} ${s.way}`].filter(Boolean).join('. ')+(s.dz<-15?`, ${ft(s.dz).toLocaleString()} ft down`:'')+(s.u?'. Not listed in the resort report, so check it is open':'');
+const meta=(s,i)=>s.k=='lift'?`${ft(s.dz).toLocaleString()} ft ${s.dz<0?'down':'up'}, ${mins(s.t)}`:[off(s,i),`${dist(s.l)}, head${i?'ing':''} ${s.way}`].filter(Boolean).join('. ')+(s.dz<-15?`, ${ft(s.dz).toLocaleString()} ft down`:'')+(s.h&&s.dz>5?`, ${ft(s.dz).toLocaleString()} ft up on foot`:'')+(s.u?'. Not listed in the resort report, so check it is open':'');
 const LVN={1:'green',2:'blue',3:'double blue',4:'black',5:'double black'};
 function warn(hard){
   let note='';if(shutDest(S.to))note=`${S.to.n} is marked closed. `;
@@ -184,7 +184,7 @@ function warn(hard){
 // how far to believe the closures behind this route
 const fromToday=()=>!!M.status&&new Date(M.status).toDateString()==new Date().toDateString();
 const trust=()=>[famNote(),oldClosures()].filter(Boolean).join(' ');
-const oldClosures=()=>!M.status?`No closures are loaded for ${M.name} and its routes have not been checked. Look at the trail map and signs before you follow this.`:fromToday()?'':`Closures are from ${new Date(M.status).toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'})}, not today. Check signs and the resort report first.`;
+const oldClosures=()=>!M.status&&M.note?M.note:!M.status?`No closures are loaded for ${M.name} and its routes have not been checked. Look at the trail map and signs before you follow this.`:fromToday()?'':`Closures are from ${new Date(M.status).toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'})}, not today. Check signs and the resort report first.`;
 function drawResult(){
   const el=$('res');screen();$('hello').hidden=!!(S.from||S.to)||!canGps();
   if(!S.from||!S.to){el.innerHTML='';return}
@@ -198,17 +198,67 @@ function drawResult(){
 // which of the two screens is up: planning or guiding
 function screen(){const g=S.guide>=0;$('plan').hidden=g;$('guide').hidden=!g;$('turn').hidden=!g;document.body.classList.toggle('guiding',g);if(g!=screen.was){screen.was=g;snap('half')}else fit()}
 function guide(i){
-  const moved=S.guide!=i;S.guide=i;save();awake();const el=$('guide');if(i<0){screen();drawRoute();if(steps.length)frame(steps.flatMap(s=>s.nodes));return}
+  const moved=S.guide!=i;S.guide=i;save();awake();const el=$('guide');if(i<0){hush();voice.key='';screen();drawRoute();if(steps.length)frame(steps.flatMap(s=>s.nodes));return}
   const s=steps[i],n=steps[i+1],w=[warn(Math.max(0,...steps.map(s=>s.d))),famNote()].filter(Boolean).join(' '),old=oldClosures();
-  $('turn').innerHTML=`<div class="in1">${sign(s.k,s.d)}<div><h2>${esc(act(s,i))}</h2><p>${esc((!i&&S.from.lift?`Stay on ${S.from.lift} to the top. `:'')+meta(s,i))}</p></div></div>`+(w?`<p class="note">${esc(w)}</p>`:'');
+  $('turn').innerHTML=`<div class="in1">${sign(s.k,s.d)}<div><h2>${esc(act(s,i))}</h2><p>${esc((!i&&S.from.lift?`Stay on ${S.from.lift} to the top. `:'')+meta(s,i))}</p></div>${canSpeak?`<button id="vo" aria-pressed="${!S.mute}" aria-label="Spoken directions">${ic(S.mute?IC.hush:IC.loud)}</button>`:''}</div>`+(w?`<p class="note">${esc(w)}</p>`:'');
   el.innerHTML=`<div id="bar" role="img" aria-label="Step ${i+1} of ${steps.length}">${steps.map((s,k)=>`<i class="${k<i?'was':k==i?'on':''}" style="flex:${Math.max(20,s.t)}"></i>`).join('')}</div>
   <div class="nx">${n?sign(n.k,n.d)+`<span>Then ${esc(act(n,i+1).replace(/^./,c=>c.toLowerCase()))}</span>`:sign('place')+`<span>Then you are at ${esc(S.to.n)}</span>`}</div>
   <div class="row"><button class="sec" id="gb">${i?'Back':'End'}</button><button class="pri big1" id="gn">${n?'Next step':'Finish'}</button></div>
   <div class="row"><button class="sec" id="gl2">I'm lost</button>${s.k=='link'?'':'<button class="sec" id="gc">It\'s closed</button>'}<button class="sec" id="ge">All steps</button></div>${old?`<p class="foot">${esc(old)}</p>`:''}`;
-  screen();drawRoute();frame(s.nodes,1.45);$('scr').scrollTop=0;if(moved&&navigator.vibrate)navigator.vibrate(60);
-  $('gb').onclick=()=>guide(i-1);$('gn').onclick=()=>guide(n?i+1:-1);$('gl2').onclick=()=>pick('from');$('ge').onclick=()=>guide(-1);
+  screen();drawRoute();frame(s.nodes,1.45);$('scr').scrollTop=0;if(moved&&navigator.vibrate)navigator.vibrate(60);if($('vo'))$('vo').onclick=()=>{S.mute=!S.mute;save();if(S.mute)hush();guide(S.guide);if(!S.mute)speakStep(i,1)};speakStep(i);
+  $('gb').onclick=()=>guide(i-1);$('gn').onclick=()=>{guide(n?i+1:-1);if(!n)speak(`You are at ${S.to.n}.`)};$('gl2').onclick=()=>pick('from');$('ge').onclick=()=>guide(-1);
   if($('gc'))$('gc').onclick=()=>{const v=S.over[S.id]=S.over[S.id]||{};if(s.k=='lift')v['l:'+s.name]=true;else for(const i of s.runs||[])if(M.runs[i].n==s.name)v['p:'+i]=true;drawRuns();
     const a=M.nodes[s.nodes[0]];S.from={k:'xy',n:describe(a[0],a[1]).n,xy:[a[0],a[1]]};S.guide=-1;plan(1);resume(1)}}
+
+/* ---------- directions out loud ---------- */
+// Phones only let a page speak after a tap on it, and iPhones fail silently otherwise. So watch whether a sentence
+// really starts, and if it does not, ask for a tap and say it then.
+const canSpeak='speechSynthesis'in self,voice={key:'',near:'',wait:'',u:null,fails:0};
+function hush(){voice.wait='';clearTimeout(voice.t);if(canSpeak)speechSynthesis.cancel()}
+function speak(t){
+  if(!canSpeak||S.mute||!t)return;hush();const u=voice.u=new SpeechSynthesisUtterance(voice.said=Voice.tidy(t));u.lang='en-US'; // held in voice.u: Safari drops sentences nobody holds
+  const done=()=>{if(voice.u==u){voice.fails=0;clearTimeout(voice.t);voice.wait=''}};u.onstart=done;
+  const stuck=()=>{if(voice.u!=u||S.mute)return;if(++voice.fails>2){if(voice.fails==3)say('This browser is not speaking. Follow the steps on screen.',8000);return}voice.wait=t;say('Tap anywhere to hear directions',30000)};
+  u.onerror=e=>{if(e.error=='not-allowed')stuck()};voice.t=setTimeout(stuck,2500);speechSynthesis.speak(u)}
+document.addEventListener('click',()=>{if(voice.wait){const t=voice.wait;$('hint').hidden=true;if(gps)gps.hold=0;speak(t)}},true);
+const loud=(s,i)=>s.k=='lift'?`ride ${Voice.lift(s.name)}`:act(s,i).replace(/^./,c=>c.toLowerCase());
+const cap=t=>t.replace(/^./,c=>c.toUpperCase());
+const turn=(s,i)=>{const o=off(s,i);return o?`${o}, then ${loud(s,i)}`:cap(loud(s,i))};
+// the step you are on. force: say it even if it is the one said last
+function speakStep(i,force){
+  const s=steps[i],n=steps[i+1],key=s.k+s.name;if(!force&&key==voice.key)return;const first=!voice.key;voice.key=key;voice.near='';
+  let t=voice.pre||'';voice.pre='';
+  if(first){const T=steps.reduce((a,s)=>a+s.t,0);t+=`Going to ${S.to.n}, ${mins(T)}. ${warn(Math.max(0,...steps.map(s=>s.d)))} ${famNote()} ${!oldClosures()?'':M.status?'Closures may be out of date, so check the signs.':"Today's closures are not loaded here, so check the signs."} `}
+  t+=!i&&S.from.lift?`Stay on ${Voice.lift(S.from.lift)} to the top. Then ${loud(s,i)}.`:turn(s,i)+(s.k=='lift'?'.':`, for ${dist(s.l)}.`);
+  if(s.u)t+=' It is not in the resort report, so check it is open.';
+  if(s.k!='lift'&&s.l<260){voice.near=key;t+=n?` Then ${cap(turn(n,i+1)).replace(/^./,c=>c.toLowerCase())}.`:` Then you are at ${S.to.n}.`}
+  speak(t)}
+// a heads-up before the next turn, once per step
+function headsUp(xy){
+  const i=S.guide,s=steps[i],n=steps[i+1];if(!s||!n||voice.near==s.k+s.name)return;const e=M.nodes[s.nodes.at(-1)],d=Math.hypot(e[0]-xy[0],e[1]-xy[1]);
+  if(d>(s.k=='lift'?140:130)||s.k=='lift'&&!ride)return;voice.near=s.k+s.name;
+  speak(s.k=='lift'?`Almost at the top. ${turn(n,i+1)}.`:`In about ${Math.max(100,Math.round(d*3.281/100)*100)} ft, ${turn(n,i+1).replace(/^./,c=>c.toLowerCase())}.`)}
+
+/* ---------- "take me to ...", from a Siri Shortcut link ending in #to=place ---------- */
+let wish=null; // {text, go: the place to guide to as soon as there is a position}
+function wished(){const m=location.hash.match(/^#to=(.*)$/);if(!m)return false;let t=m[1];try{t=decodeURIComponent(t.replace(/\+/g,' '))}catch{}
+  history.replaceState(null,'',location.pathname+location.search);t=t.trim().slice(0,120);if(!t)return false;ask(t);return true}
+const spot=a=>a.k=='fam'?famSpot(a.f):a.k=='place'?{k:'place',v:a.n,n:a.n}:{k:a.k,v:a.n,n:(a.part?cap(a.part)+' of ':'')+a.n,...(a.part?{part:a.part}:{})};
+function ask(text){
+  if(S.guide>=0)guide(-1);const all=[...famRows(),...catalog()],r=Voice.match(text,all),kind=a=>a.k=='fam'?'Family, '+a.sub:a.sub+(a.part?', '+a.part:'');wish={text};
+  dialog('Directions');const top=r.sure?r.list[0]:null,rest=r.sure?r.list.slice(1):r.list,row=a=>`<button class="it" data-i="${r.list.indexOf(a)}">${a.k=='fam'?famDot(a.f):sign(a.k,a.d)}<span>${esc((a.part?cap(a.part)+' of ':'')+a.n)}</span><small>${esc(kind(a))}</small></button>`;
+  $('db').innerHTML='<div class="ask">'+(top?`<p class="foot">You asked for “${esc(text)}”</p><b class="to">${esc((top.part?cap(top.part)+' of ':'')+top.n)}</b><small>${esc(kind(top))} at ${esc(M.name)}</small><button class="pri big1 wide" id="ago">Start</button>`+(rest.length?'<h3>Or did you mean</h3>':''):`<p class="note">${rest.length?`Which one did you mean by “${esc(text)}”?`:`Nothing at ${esc(M.name)} sounds like “${esc(text)}”.`}</p>`)+rest.map(row).join('')+'<button class="sec wide" id="aother">Search for it</button>'+(top||!canGps()?'':'<button class="sec wide" id="awhere">I am on another mountain</button>')+'</div>';
+  if($('ago'))$('ago').onclick=()=>set(top);if($('awhere'))$('awhere').onclick=()=>{wish.keep=1;$('dlg').close();speak('Finding you.');startGps()};
+  $('aother').onclick=()=>{wish=null;pick('to')};$('db').querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>set(r.list[b.dataset.i]));return r}
+function set(a){const t=spot(a);if(!t)return;$('dlg').close();wish={...wish,go:1};voice.key='';S.to=t;S.from=null;S.guide=-1;plan(1);
+  if(canGps()){speak(`Finding you, then directions to ${t.n}.`);startGps()}else{wish=null;speak('Location is off. Choose where you are.');pick('from')}}
+// a position has come in for a spoken request: start guiding, unless the person should look first
+function grant(){if(!wish||!wish.go)return;wish=null;
+  if(!route)return speak(`I can't find a way to ${S.to.n} from here. Look at the map.`);
+  if(!steps.length)return speak(`You are already at ${S.to.n}.`);
+  if(route.blocked)return speak(warn(0)+' Look at the map before you go.');
+  if(route.need)return speak(warn(Math.max(0,...steps.map(s=>s.d)))+' Tap Guide me if that is all right.');
+  guide(0)}
 
 /* ---------- keep the screen on while guiding ---------- */
 let lock=null;
@@ -235,7 +285,7 @@ function toXY(lat,lon){const[zn,E0,N0]=M.utm,a=6378137,f=1/298.257223563,e2=f*(2
 const inside=([x,y])=>{const g=M.grid;return x>g.x0&&y>g.y0&&x<g.x0+g.w*g.cell&&y<g.y0+g.h*g.cell};
 let onQ=null;
 function dialog(t,ph){$('dt').textContent=t;$('q').hidden=!ph;$('q').value='';if(ph)$('q').placeholder=ph;$('db').scrollTop=0;onQ=null;if(!$('dlg').open)$('dlg').showModal();if(ph)$('q').focus()}
-$('dx').onclick=()=>$('dlg').close();$('q').oninput=()=>onQ&&onQ();$('q').onkeydown=e=>{if(e.key=='Enter'){const b=$('db').querySelector('.it');if(b&&$('q').value){e.preventDefault();b.click()}}};
+$('dx').onclick=()=>$('dlg').close();$('dlg').addEventListener('close',()=>{if(wish&&!wish.go&&$('dt').textContent=='Directions')setTimeout(()=>{if(!$('dlg').open&&wish&&!wish.go&&!wish.keep){wish=null;if(!gps)pickUp()}})});$('q').oninput=()=>onQ&&onQ();$('q').onkeydown=e=>{if(e.key=='Enter'){const b=$('db').querySelector('.it');if(b&&$('q').value){e.preventDefault();b.click()}}};
 $('dlg').addEventListener('click',e=>{if(e.target==$('dlg'))$('dlg').close()});
 function pick(w,q0=''){
   dialog(w=='from'?'Where are you?':'Where do you want to go?',w=='from'?'Nearest trail sign or lift':'Lodge, lift or trail');const all=[...(w=='to'?famRows():[]),...catalog()];let open=null;
@@ -271,7 +321,7 @@ const say=(t,hold=0)=>{$('hint').textContent=t;$('hint').hidden=false;if(gps)gps
 function startGps(quiet){gps={last:0,quiet,hold:0,tried:gps&&gps.tried||{}};S.gps=true;save();if(!quiet)say('Finding you');
   if(watch!=null){navigator.geolocation.clearWatch(watch);watch=null}sync()} // a new watch reports straight away, even standing still
 function onLost(e){ // a lost fix is normal in trees and on lifts, so keep watching; only a refusal ends it
-  if(e.code==1){gpsNo=true;const q=!gps||gps.quiet;S.gps=false;stopGps();save();if(!q||fam.sharing)say('Location is turned off for this page. Tap where you are, or search a trail sign.')}else if(gps&&!gps.quiet)say('GPS signal lost. Still looking.')}
+  if(e.code==1){gpsNo=true;const q=!gps||gps.quiet;S.gps=false;stopGps();save();if(!q||fam.sharing){say('Location is turned off for this page. Tap where you are, or search a trail sign.');if(wish)speak('Location is turned off for this page. Tap where you are.');wish=null}}else if(gps&&!gps.quiet){say('GPS signal lost. Still looking.');if(S.guide>=0&&!gps.gone)speak('GPS signal lost. Still looking.');gps.gone=1}}
 function onFix(p){
   const{latitude:la,longitude:lo,accuracy:ac}=p.coords,at=Date.now();if(!M)return;
   const xy=toXY(la,lo),inn=inside(xy);
@@ -281,12 +331,12 @@ function onFix(p){
   if(!gps)return;
   if(ac>60){if(!gps.quiet||gps.on)say(`GPS is rough here, within ${ft(ac)} ft. Waiting for better, or tap where you are.`);return}
   if(!inn)return elsewhere(la,lo);
-  gps.on=true;if(Date.now()>gps.hold)$('hint').hidden=true;follow(xy)}
+  gps.on=true;gps.gone=0;if(Date.now()>gps.hold)$('hint').hidden=true;follow(xy)}
 // on another mountain than the one showing: open that one
 async function elsewhere(la,lo){
   const m=MTNS.map(m=>[Math.hypot((m[3]-la)*111,(m[4]-lo)*111*Math.cos(la/57.3)),m]).sort((a,b)=>a[0]-b[0])[0];gps.on=false;
-  if(m[0]<10&&m[1][0]!=S.id&&!gps.tried[m[1][0]]){const tried={...gps.tried,[m[1][0]]:1},q=gps.quiet;await load(m[1][0]);if(S.id==m[1][0]){gps={tried};startGps(q)}return}
-  if(!gps.quiet&&!gps.told){gps.told=1;say(`You are not on ${M.name} right now.`,6000)}}
+  if(m[0]<10&&m[1][0]!=S.id&&!gps.tried[m[1][0]]){const tried={...gps.tried,[m[1][0]]:1},q=gps.quiet;const w=wish;await load(m[1][0]);if(S.id==m[1][0]){gps={tried};startGps(q);if(w){const r=ask(w.text);if(r.sure)set(r.list[0]);else speak('Which one did you mean?')}}return}
+  if(!gps.quiet&&!gps.told){gps.told=1;say(`You are not on ${M.name} right now.`,6000);if(wish){wish=null;speak(`You are not on ${M.name} right now, so I can't guide you from here.`)}}}
 // Riding a lift: close to its line and moving steadily up it. Nobody skis uphill, so a run under the chairs does not count.
 function riding(xy,at){
   const on=(l,[x,y])=>{const[a,b]=l.p.map(i=>M.nodes[i]),dx=b[0]-a[0],dy=b[1]-a[1],ln=Math.hypot(dx,dy)||1;return{u:((x-a[0])*dx+(y-a[1])*dy)/ln,o:Math.abs((x-a[0])*dy-(y-a[1])*dx)/ln,ln}};
@@ -298,15 +348,16 @@ function riding(xy,at){
 function follow(xy){
     S.from=ride?{k:'xy',n:'On '+ride.n,xy,lift:ride.n}:{k:'xy',n:describe(...xy).n,xy};
     const to=S.to&&S.to.fam&&fam.members.get(S.to.fam);
-    if(S.guide>=0&&to&&!to.ride&&fam.age(to)<180){const q=famXY(to);if(q&&Math.hypot(q[0]-xy[0],q[1]-xy[1])<60){guide(-1);say(`${to.n} is right here, within about 200 ft.`,20000);return}}
+    if(S.guide>=0&&to&&!to.ride&&fam.age(to)<180){const q=famXY(to);if(q&&Math.hypot(q[0]-xy[0],q[1]-xy[1])<60){guide(-1);say(`${to.n} is right here, within about 200 ft.`,20000);speak(`${to.n} is right here, within about 200 ft.`);return}}
     // on the route: move to the step underfoot. Off it for real: plan again from here.
     // Look at this step and the next two first, so a later trail passing close by does not skip ahead.
     const g0=Math.max(0,S.guide);let b=1e9,k=g0;const scan=(a,z)=>{for(let i=a;i<z&&i<steps.length;i++){const d=offBy(steps[i],xy);if(d<b-15){b=d;k=i}}};scan(g0,g0+3);if(b>90)scan(g0+3,1e9);
     if(ride&&steps.length){const i=steps.findIndex((s,i)=>i>=g0&&s.k=='lift'&&s.name==ride.n);if(i>=0){k=i;b=0}else if(g0==0&&nodesOf(S.from)[0][0]==steps[0].nodes[0]){k=0;b=0}else b=1e9}
-    if(S.guide>=0&&S.guide==steps.length-1&&steps.length&&!ride){const e=M.nodes[steps[S.guide].nodes.at(-1)];if(Math.hypot(e[0]-xy[0],e[1]-xy[1])<35){const n=S.to.n;guide(-1);say(to?`This is where ${n} was ${ago(fam.age(to))}.`:`You are at ${n}.`,20000);return}}
+    if(S.guide>=0&&S.guide==steps.length-1&&steps.length&&!ride){const e=M.nodes[steps[S.guide].nodes.at(-1)];if(Math.hypot(e[0]-xy[0],e[1]-xy[1])<35){const n=S.to.n;guide(-1);const t=to?`This is where ${n} was ${ago(fam.age(to))}.`:`You are at ${n}.`;say(t,20000);speak(t);return}}
     gps.off=b>90?(gps.off||0)+1:0; // one stray fix is not a wrong turn
     const fresh=!gps.last&&S.guide<0;
-    if(fresh||!steps.length&&S.guide<0||gps.off>1&&Date.now()-gps.last>8000){gps.last=Date.now();const g=S.guide>=0;S.guide=-1;plan(fresh);resume(g)}else if(S.guide>=0&&k!=S.guide&&b<60)guide(k);else{$('from').lastElementChild.textContent=S.from.n;dirty=1}}
+    if(fresh||!steps.length&&S.guide<0||gps.off>1&&Date.now()-gps.last>8000){gps.last=Date.now();const g=S.guide>=0;S.guide=-1;plan(fresh);if(g){if(route&&route.blocked)speak(`Stop here. ${warn(0)} Look at the map.`);else if(!route)speak('I have lost the way. Stop and look at the map.');else if(steps.length&&steps[0].k+steps[0].name!=voice.key)voice.pre='New route. '}resume(g);if(fresh)grant()}else if(S.guide>=0&&k!=S.guide&&b<60)guide(k);else{$('from').lastElementChild.textContent=S.from.n;dirty=1}
+    if(S.guide>=0)headsUp(xy)}
 // pick the skier up when the page opens, if they have let it before
 async function pickUp(){if(!canGps())return;let ok=S.gps;try{ok=(await navigator.permissions.query({name:'geolocation'})).state=='granted'||ok}catch{}if(ok&&!gps)startGps(true)}
 
@@ -327,7 +378,7 @@ function chase(){
   const far=Math.hypot(t.xy[0]-S.to.xy[0],t.xy[1]-S.to.xy[1]);if(far<60&&t.lift==S.to.lift||Date.now()-chased<15000)return;
   const g=S.guide>=0;if(g&&!(gps&&gps.on))return; // stepping by hand: do not throw away their place in the list
   chased=Date.now();S.to=t;S.guide=-1;plan(0);resume(g)}
-const fam=new Family(DBURL,{getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v),removeItem:k=>localStorage.removeItem(k)},()=>{dirty=1;famBtn();if(M&&S.guide<0)chips();chase();if($('dlg').open&&$('dt').textContent=='Family'&&fam.joined)family()});
+const fam=new Family(DBURL,{getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v),removeItem:k=>localStorage.removeItem(k)},()=>{dirty=1;famBtn();if(M&&S.guide<0)chips();chase();if($('dlg').open&&wish&&!wish.go&&$('dt').textContent=='Directions'&&!$('ago')&&famRows().length!=wish.fam){const n=famRows().length;ask(wish.text);wish.fam=n}if($('dlg').open&&$('dt').textContent=='Family'&&fam.joined)family()});
 function goTo(f){const t=famSpot(f);if(!t)return;S.to=t;S.guide=-1;chased=Date.now();snap('half');plan(1);if(!gps)startGps()}
 function famBtn(){const L=[...fam.members.values()].slice(0,3);$('famb').setAttribute('aria-label','Family');$('famb').innerHTML=L.length?L.map(famDot).join(''):ic(IC.people)+'Family'}
 const invite=()=>`${location.origin}${location.pathname}#family=${fam.s.code}`;
@@ -364,7 +415,7 @@ function startFamily(){
 /* ---------- closures ---------- */
 function closures(){
   dialog("What's closed",'Search lifts and trails');const all=catalog().filter(a=>a.k!='place');
-  onQ=()=>{const q=clean($('q').value),L=q?all.filter(a=>score(q,a.n)>4):all;$('db').innerHTML=`<p class="foot">Tap to switch open or closed. Routes change right away.${M.status?'':' No status report is loaded for '+esc(M.name)+', so everything starts as open.'}</p>`+(Object.keys(S.over[S.id]||{}).length?'<button class="sec" id="rs">Undo my changes</button>':'')+
+  onQ=()=>{const q=clean($('q').value),L=q?all.filter(a=>score(q,a.n)>4):all;$('db').innerHTML=`<p class="foot">Tap to switch open or closed. Routes change right away.${M.status?'':' No status report is loaded for '+esc(M.name)+(M.note?', so only its longer closures are marked.':', so everything starts as open.')}</p>`+(Object.keys(S.over[S.id]||{}).length?'<button class="sec" id="rs">Undo my changes</button>':'')+
     L.map(a=>{const c=a.k=='lift'?opt.liftClosed(M.lifts.findIndex(l=>l.n==a.n)):R.names.get(a.n).every(opt.runClosed);return`<button class="it" data-n="${esc((a.k=='lift'?'l:':'r:')+a.n)}" aria-pressed="${c}">${sign(a.k,a.d)}<span>${esc(a.n)}</span><small>${c?'Closed':'Open'}</small></button>`}).join('');
     const redo=()=>{const y=$('db').scrollTop;onQ();$('db').scrollTop=y;drawRuns();plan()};
     if($('rs'))$('rs').onclick=()=>{delete S.over[S.id];redo()};
@@ -399,7 +450,7 @@ function day(msg){
   $('gf').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const g=readGpx(await f.text());if(g.id!=S.id)await load(g.id);track=analyse(g.P);drawTrack();whole();day()}catch(x){day(x.message)}}}
 
 /* ---------- mountains ---------- */
-function mountains(){dialog('Which mountain?','Search mountains');onQ=()=>{const q=norm($('q').value),L=MTNS.filter(m=>score(q,m[1]+' '+m[2])>0);$('db').innerHTML=(L.map(m=>`<button class="it" data-m="${m[0]}"><span>${esc(m[1])}</span><small>${esc(m[2])}</small></button>`).join('')||'<p class="note">Not loaded yet.</p>')+'<p class="foot">Ten Ikon Pass mountains so far. Deer Valley is the one checked route by route. On the others, treat routes as a first draft.</p>';
+function mountains(){dialog('Which mountain?','Search mountains');onQ=()=>{const q=norm($('q').value),L=MTNS.filter(m=>score(q,m[1]+' '+m[2])>0);$('db').innerHTML=(L.map(m=>`<button class="it" data-m="${m[0]}"><span>${esc(m[1])}</span><small>${esc(m[2])}</small></button>`).join('')||'<p class="note">Not loaded yet.</p>')+'<p class="foot">Eleven Ikon Pass mountains so far. Deer Valley is checked route by route, and Alta on its main routes. On the others, treat routes as a first draft.</p>';
   $('db').querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{$('dlg').close();load(b.dataset.m)})};onQ();$('q').blur()}
 async function load(id,first){
   const no=++loadNo,w=$('wait');w.hidden=false;closePop();stopGps();trail=[];ride=null;
@@ -413,7 +464,7 @@ async function load(id,first){
     if(!first||S.id!=id){S.from=S.to=null;S.guide=-1}S.id=id;
     if(!valid(S.from))S.from=null;if(!valid(S.to))S.to=null;
     const day0=m.status&&new Date(m.status),same=fromToday(),at=day0&&day0.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/Denver'}).toLowerCase();
-    $('stat').innerHTML=m.status?`${same?'Closures are from today\'s':'<b>Closures are old:</b> from the '+day0.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})}${same?'':' '}${same?' '+at:at} <a href="https://report.mtnfeed.com/deervalley.html" target="_blank" rel="noopener">Deer Valley report</a>.${m.note?' '+esc(m.note):''}`:'No closures loaded here, so every lift and trail counts as open.';
+    $('stat').innerHTML=m.status?`${same?'Closures are from today\'s':'<b>Closures are old:</b> from the '+day0.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})}${same?'':' '}${same?' '+at:at} <a href="https://report.mtnfeed.com/deervalley.html" target="_blank" rel="noopener">Deer Valley report</a>.${m.note?' '+esc(m.note):''}`:M.note?esc(M.note):'No closures loaded here, so every lift and trail counts as open.';
     buildWorld(tex);w.hidden=true;const gi=S.guide;S.guide=-1;ren.setSize(mapEl.clientWidth,mapEl.clientHeight,false);
     const k=calm;whole();if(fly){cam.position.copy(fly.p1);ctl.target.copy(fly.q1);fly=null;ctl.update()}
     keep(id);plan(1);drawTrack();if(gi>=0&&gi<steps.length&&!route.blocked)guide(gi)
@@ -443,9 +494,13 @@ const io=new ResizeObserver(()=>fit());io.observe($('inn'));io.observe($('turn')
 $('lvl').innerHTML=[[1,'Green'],[2,'Blue'],[4,'Black'],[5,'Any']].map(([v,t])=>`<button data-v="${v}" aria-label="${v==1?'Green only':v==5?'Any trail':'Up to '+t.toLowerCase()}">${sign('run',v)}${t}</button>`).join('');
 $('hm').onclick=()=>M&&startGps();
 const sunny=()=>document.documentElement.classList.toggle('sun',!!S.sun);
+function siri(){dialog('Set up Siri');const link=`${location.origin}${location.pathname}#to=`;
+  $('db').innerHTML=`<div class="ask"><p>Say “Hey Siri, slope directions”. Siri asks where to, then opens your route. Tap Start and it talks you there.</p><ol class="how"><li>Open Apple's <b>Shortcuts</b> app and tap <b>+</b>.</li><li>Add <b>Ask for Input</b>. Set the question to “Where to?”</li><li>Add <b>URL Encode</b>. It should encode the answer from step 2.</li><li>Add <b>Open URLs</b>. Paste the link below, then add the encoded text right after it, with no space.</li><li>Name it <b>Slope directions</b>.</li></ol><div class="code" style="font-size:16px;overflow-wrap:anywhere">${esc(link)}</div><button class="pri wide" id="scopy">Copy the link</button>
+  <p class="note">Keep the screen on and this page open. It cannot guide you or speak with the phone locked.</p><p class="foot">Once it works, share the shortcut from the Shortcuts app so your family can add it. Siri opens the link in Safari, which keeps its own settings. To ask for a person by name, join your family there too.</p></div>`;
+  $('scopy').onclick=async()=>{try{await navigator.clipboard.writeText(link);$('scopy').textContent='Copied'}catch{$('scopy').textContent='Press and hold the link to copy it'}}}
 function menu(){dialog('Menu');const row=(id,i,t,s='')=>`<button class="it" id="${id}">${ic(IC[i])}<span>${t}</span><small>${s}</small></button>`;
-  $('db').innerHTML=row('m1','chart','My ski day','Stats from Slopes')+row('m2','rope',"What's closed")+row('m3','home','Change mountain',esc(M.name))+row('m4','sun','Bright sun mode',S.sun?'On':'Off')+'<p class="foot">Bright sun mode uses black on white with stronger lines, for when the screen is hard to read.</p>';
-  $('m1').onclick=()=>day();$('m2').onclick=closures;$('m3').onclick=mountains;$('m4').onclick=()=>{S.sun=!S.sun;save();sunny();menu()}}
+  $('db').innerHTML=row('m1','chart','My ski day','Stats from Slopes')+row('m2','rope',"What's closed")+row('m3','home','Change mountain',esc(M.name))+(canSpeak?row('m5','loud','Spoken directions',S.mute?'Off':'On'):'')+row('m6','tap','Set up Siri')+row('m4','sun','Bright sun mode',S.sun?'On':'Off')+'<p class="foot">Bright sun mode uses black on white with stronger lines, for when the screen is hard to read.</p>';
+  $('m1').onclick=()=>day();$('m2').onclick=closures;$('m3').onclick=mountains;if($('m5'))$('m5').onclick=()=>{S.mute=!S.mute;save();if(S.mute)hush();menu();if(!S.mute)speak('Spoken directions are on.')};$('m6').onclick=siri;$('m4').onclick=()=>{S.sun=!S.sun;save();sunny();menu()}}
 $('mtn').onclick=mountains;$('me').onclick=()=>{if(!M)return;if(!canGps()){say('Location is turned off for this page. Allow it in your browser settings, then reload.');return}if(gps&&gps.on){const[x,y]=xyOf(S.from),q=V(x,y);flyTo(q,q.clone().add(cam.position.clone().sub(ctl.target).setLength(1800)))}else startGps()};$('menu').onclick=()=>M&&menu();$('from').onclick=()=>M&&pick('from');$('to').onclick=()=>M&&pick('to');$('cls').onclick=()=>M&&closures();
 $('swap').onclick=()=>{[S.from,S.to]=[S.to,S.from];plan(1)};
 $('lvl').onclick=e=>{const b=e.target.closest('button');if(b){S.max=+b.dataset.v;S.picked=true;plan(1)}};$('mode').onclick=e=>{const b=e.target.closest('button');if(b){S.mode=b.dataset.v;plan(1)}};
@@ -453,7 +508,7 @@ $('all').onclick=()=>M&&whole();$('tilt').onclick=()=>{if(!M)return;const t=$('t
 const zoom=k=>{const d=cam.position.clone().sub(ctl.target).multiplyScalar(k);if(d.length()>350&&d.length()<22000)flyTo(ctl.target.clone(),ctl.target.clone().add(d))};$('zin').onclick=()=>zoom(.6);$('zout').onclick=()=>zoom(1.6);
 const start=()=>{Object.assign(S,store.get()||{});if(!MTNS.some(m=>m[0]==S.id))S.id='deer-valley';sunny();fit();
   if(!self.THREE||!THREE.MapControls){$('wait').textContent='The 3D part did not load. Check your signal and reload.';return}
-  try{boot3d()}catch{$('wait').textContent='This browser cannot draw the 3D map.';return}load(S.id,1).then(()=>{if(M){pickUp();startFamily()}});if(document.fonts)document.fonts.ready.then(()=>{dirty=1})};
+  try{boot3d()}catch{$('wait').textContent='This browser cannot draw the 3D map.';return}{if(/^#to=/.test(location.hash))S.guide=-1}load(S.id,1).then(()=>{if(M){const w=wished();if(!w)pickUp();startFamily();addEventListener('hashchange',wished)}});if(document.fonts)document.fonts.ready.then(()=>{dirty=1})};
 start();
-self.__sg={S,fam,go(a,b){S.from={k:'place',v:a,n:a};S.to={k:'place',v:b,n:b};S.guide=-1;plan(1)},snap,get gps(){return gps},get ride(){return ride},get M(){return M},get steps(){return steps},get route(){return route},coords,toXY,analyse,readGpx,describe};
+self.__sg={S,fam,voice,ask,go(a,b){S.from={k:'place',v:a,n:a};S.to={k:'place',v:b,n:b};S.guide=-1;plan(1)},snap,get gps(){return gps},get ride(){return ride},get M(){return M},get steps(){return steps},get route(){return route},coords,toXY,analyse,readGpx,describe};
 }

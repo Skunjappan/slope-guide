@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Slope guide</title>
-<meta name="description" content="A 3D ski mountain map with turn-by-turn directions. Pick a resort, say or tap where you are, type where you want to go, and it gives the trails and lifts to take, avoiding closed ones and anything too steep. Shows real terrain, runs and lifts for ten resorts, and reads a GPX ski day for stats. A trail map, slope GPS and route planner for skiers.">
+<meta name="description" content="A 3D ski mountain map with turn-by-turn directions. Pick a resort, say or tap where you are, type where you want to go, and it gives the trails and lifts to take, avoiding closed ones and anything too steep. Shows real terrain, runs and lifts for eleven resorts, and can speak directions, and reads a GPX ski day for stats. A trail map, slope GPS and route planner for skiers.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="family-db" content="https://slope-guide-family-default-rtdb.firebaseio.com"><meta name="referrer" content="no-referrer">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><meta name="theme-color" content="#12413c">
@@ -40,9 +40,10 @@ header{position:absolute;z-index:3;left:12px;right:12px;top:calc(12px + var(--sa
 
 /* the one thing to read while skiing */
 #turn{position:absolute;z-index:4;left:12px;right:12px;top:calc(12px + var(--sat));background:var(--top);color:#fff;border-radius:24px;padding:16px 18px;box-shadow:0 6px 24px #0006;--k:#fff;--g:#4bdc7e;--b:#7db4ff}
-#turn .in1{display:grid;grid-template-columns:58px minmax(0,1fr);gap:14px;align-items:center;animation:turn .35s var(--spring)}#turn .sg{width:58px;height:58px}
+#turn .in1{display:grid;grid-template-columns:58px minmax(0,1fr) 48px;gap:14px;align-items:center;animation:turn .35s var(--spring)}#turn .sg{width:58px;height:58px}
 #turn h2{font-size:29px;line-height:1.08;margin:0;font-weight:800;overflow-wrap:break-word}#turn p{margin:5px 0 0;font-size:17px;line-height:1.3;color:#d9e8e4}
-#turn .note{margin:12px 0 0}.sun #turn{background:#000}.sun #turn p{color:#fff}
+#turn #vo{width:48px;height:48px;display:grid;place-items:center;background:#ffffff24;color:#fff;border-radius:24px;padding:0}#turn #vo[aria-pressed=false]{opacity:.75}#turn .note{margin:12px 0 0}
+.ask b.to{display:block;font-size:30px;line-height:1.1;margin:4px 0 2px}.ask .how{counter-reset:s;margin:10px 0}.ask .how li{counter-increment:s;padding:9px 0 9px 42px}.ask .how li::before{content:counter(s);position:absolute;left:0;top:8px;width:30px;height:30px;border:0;border-radius:15px;background:var(--fill);font-weight:800;display:grid;place-items:center}.sun #turn{background:#000}.sun #turn p{color:#fff}
 .note{background:light-dark(#ffe7ad,#4b3500);color:light-dark(#2b1d00,#ffeec7);padding:12px 14px;border-radius:14px;margin:12px 0 0;font-size:16px;line-height:1.35}
 
 /* drag-up panel */
@@ -111,5 +112,6 @@ label.file{display:flex;align-items:center;justify-content:center;min-height:58p
 <script src="vendor/OrbitControls.js"></script>
 <script src="router.js"></script>
 <script src="family.js"></script>
+<script src="voice.js"></script>
 <script src="app.js"></script>
 </body></html>
